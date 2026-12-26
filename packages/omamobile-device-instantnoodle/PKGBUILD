@@ -49,6 +49,10 @@ package() {
   # The storage guard, continued in Arch (CONTRIBUTING.md 3.2)
   install -Dm644 "$startdir/udev/10-omamobile-storage.rules" "$lib/udev/rules.d/10-omamobile-storage.rules"
 
+  # The torch tile's LED and the vibration motor
+  install -Dm644 "$startdir/udev/20-instantnoodle-torch.rules" "$lib/udev/rules.d/20-instantnoodle-torch.rules"
+  install -Dm644 "$startdir/udev/72-instantnoodle-feedbackd.rules" "$lib/udev/rules.d/72-instantnoodle-feedbackd.rules"
+
   # Bluetooth's address
   install -Dm755 "$startdir/bin/omamobile-bt-addr" "$pkgdir/usr/bin/omamobile-bt-addr"
   install -Dm644 "$startdir/udev/80-omamobile-bt-addr.rules" "$lib/udev/rules.d/80-omamobile-bt-addr.rules"

@@ -8,6 +8,8 @@ The port's notes: [device/instantnoodle/NOTES.md](../../device/instantnoodle/NOT
 | --- | --- | --- |
 | `udev/10-omamobile-storage.rules` | `/usr/lib/udev/rules.d/` | The storage guard after the initramfs: no `/dev/sda`, desktop tools see only `userdata`, the radio's partitions read-only |
 | `bin/omamobile-bt-addr`, `systemd/omamobile-bt-addr@.service`, `udev/80-omamobile-bt-addr.rules` | `/usr/bin/`, `/usr/lib/systemd/system/`, `/usr/lib/udev/rules.d/` | A Bluetooth address of its own, made once from the machine id (`/etc/bluetooth/instantnoodle-bdaddr`): the controller comes up without one |
+| `udev/20-instantnoodle-torch.rules` | `/usr/lib/udev/rules.d/` | The torch tile may switch the flash LED (`white:torch`, named by the kernel patch in `device/instantnoodle/patches/`) |
+| `udev/72-instantnoodle-feedbackd.rules` | `/usr/lib/udev/rules.d/` | feedbackd drives the AW8697 vibration motor |
 | `conf/20-instantnoodle-wifi-address.conf` | `/usr/lib/NetworkManager/conf.d/` | A stable Wi-Fi address per network: the chip's own has the maker's test prefix |
 | `conf/20-usb-gadget.network`, `conf/10-omamobile-usb.conf` | `/usr/lib/systemd/network/`, `/usr/lib/NetworkManager/conf.d/` | The USB network, 172.16.42.1 |
 | `conf/sshd-omamobile.conf`, `conf/sshd.sysusers` | `/etc/ssh/sshd_config.d/`, `/usr/lib/sysusers.d/` | SSH by key only |
