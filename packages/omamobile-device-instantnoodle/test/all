@@ -54,6 +54,35 @@ grep -q -- '--device=white:torch' ../omamobile-shell/plugins/omamobile.quicksett
 grep -q 'ATTRS{name}=="aw8697-haptics".*FEEDBACKD_TYPE}="vibra"' udev/72-instantnoodle-feedbackd.rules || fail "feedbackd's vibration motor"
 echo "ok - torch and vibration"
 
+# The sensor service: Android's axes out of the phone's raw readings (the
+# mount matrix as the device tree has it, x = -y, y = +x), upright and on
+# the left edge
+python3 -m py_compile bin/omamobile-instantnoodle-sensor-proxy && rm -rf bin/__pycache__
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+d=$t/bus/iio/devices/iio:device0; l=$t/bus/iio/devices/iio:device1
+mkdir -p "$d" "$l" "$t/class/drm/card0-DSI-1"
+echo bmi260 > "$d/name"; echo 0.002394 > "$d/in_accel_scale"; echo '0, -1, 0; 1, 0, 0; 0, 0, 1' > "$d/in_accel_mount_matrix"
+echo stk3310 > "$l/name"; echo 6.4 > "$l/in_illuminance_scale"; echo 15 > "$l/in_illuminance_raw"
+echo On > "$t/class/drm/card0-DSI-1/dpms"
+axes() { # raw x y z -> the reading, rounded, and whether the screen counts as off
+  echo "$1" > "$d/in_accel_x_raw"; echo "$2" > "$d/in_accel_y_raw"; echo "$3" > "$d/in_accel_z_raw"
+  OMAMOBILE_TEST_SYS=$t python3 - <<'PY'
+from importlib.machinery import SourceFileLoader
+import sys; sys.dont_write_bytecode = True
+m = SourceFileLoader('p', 'bin/omamobile-instantnoodle-sensor-proxy').load_module()
+b = m.IioBackend(None)
+print(*(round(v) + 0 for v in b.read_accel()), f'{b.read_light():g}', m.screen_off(), b.has['proximity'])
+PY
+}
+[[ $(axes 4096 0 0 2>/dev/null) == '0 10 0 96 False False' ]] || fail "upright reads +y"
+[[ $(axes 0 -4096 0 2>/dev/null) == '10 0 0 96 False False' ]] || fail "the left edge down reads +x"
+echo Off > "$t/class/drm/card0-DSI-1/dpms"
+[[ $(axes 0 0 4096 2>/dev/null) == '0 0 10 96 True False' ]] || fail "face up reads +z, the screen off"
+dropin=systemd/10-instantnoodle-sensor-proxy.conf
+grep -qx 'Requires=' "$dropin" && grep -qx 'ConditionPathExists=' "$dropin" || fail "the unit still needs the AoC"
+grep -qx 'ExecStart=/usr/bin/omamobile-instantnoodle-sensor-proxy' "$dropin" || fail "the unit runs the IIO backend"
+echo "ok - sensors"
+
 grep -qx 'AllowSuspend=no' conf/10-instantnoodle-no-suspend.conf || fail "suspend stays off until it has been tested"
 [[ ! -e auto-sleep-default ]] || fail "auto-sleep without a tested suspend"
 echo "ok - suspend off"

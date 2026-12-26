@@ -2,7 +2,7 @@
 pkgname=omamobile-device-instantnoodle
 pkgver=$(cat "${startdir:-.}/version")
 pkgrel=1
-pkgdesc="Omamobile support for the OnePlus 8 (instantnoodle): storage guard, audio UCM, Bluetooth and Wi-Fi addresses, USB networking, reboot-to-fastboot"
+pkgdesc="Omamobile support for the OnePlus 8 (instantnoodle): storage guard, audio UCM, sensors, Bluetooth and Wi-Fi addresses, USB networking, reboot-to-fastboot"
 arch=(aarch64)
 url="https://github.com/omamobile/omamobile"
 license=(MIT)
@@ -11,9 +11,10 @@ license=(MIT)
 # owner's to add (device/instantnoodle/NOTES.md, "Firmware").
 # vulkan-freedreno: the Adreno 650's Vulkan driver (Turnip).
 # bluez-utils: btmgmt, for omamobile-bt-addr.
+# omamobile-sensors: the sensor service's D-Bus side and auto-rotate.
 depends=(bash systemd omamobile-keyring alsa-ucm-conf linux-firmware-qcom
          linux-firmware-atheros vulkan-freedreno bluez-utils util-linux
-         networkmanager)
+         networkmanager 'omamobile-sensors>=0.2.3' python-gobject)
 # One device package per phone
 provides=(omamobile-device)
 conflicts=(omamobile-device)
@@ -57,6 +58,12 @@ package() {
   install -Dm755 "$startdir/bin/omamobile-bt-addr" "$pkgdir/usr/bin/omamobile-bt-addr"
   install -Dm644 "$startdir/udev/80-omamobile-bt-addr.rules" "$lib/udev/rules.d/80-omamobile-bt-addr.rules"
   install -Dm644 "$startdir/systemd/omamobile-bt-addr@.service" "$lib/systemd/system/omamobile-bt-addr@.service"
+
+  # The accelerometer and light sensor, through omamobile-sensors' service
+  install -Dm755 "$startdir/bin/omamobile-instantnoodle-sensor-proxy" \
+    "$pkgdir/usr/bin/omamobile-instantnoodle-sensor-proxy"
+  install -Dm644 "$startdir/systemd/10-instantnoodle-sensor-proxy.conf" \
+    "$lib/systemd/system/omamobile-sensor-proxy.service.d/10-instantnoodle.conf"
 
   # The power button and suspend
   install -Dm644 "$startdir/conf/10-instantnoodle-power-key.conf" \
