@@ -14,7 +14,7 @@ stay off the repository.
 | 2026-12-26 | installed: device package 0.1.1, libcamera 4.24 and the boot image with the PMIC's reboot reason built in: cameras, torch and vibration, tried by the owner | the phone |
 | 2026-12-26 | both speakers and both microphones: a tone on each side, recorded by the microphones; 8 s without a gap through PipeWire with 0.1.2's rule in a separate session; then installed, and heard by the owner. 0.1.1 still asked for S16, which the playback front end doesn't take, and had only "Dummy Output" | the phone |
 | 2026-12-26 | rebooting to fastboot with the new boot image, tried by the owner | the phone |
-| 2026-12-26 | device package 0.1.3's sensor service, run by hand: lying face up reads +9.9 m/s² on z, and the rotator claims it. The axes are the stock sensor configuration's (x = -y, y = +x, z = +z) | the phone, turning it not tried yet |
+| 2026-12-26 | device package 0.1.4's sensor service, its unit started in the user's systemd: lying face up reads +9.9 m/s² on z. The axes are the stock sensor configuration's (x = -y, y = +x, z = +z). 0.1.3 had a drop-in for `omamobile-sensor-proxy.service`, which never started: `Requires=omamobile-aoc.service` can't be emptied by a drop-in | the phone, turning it not tried yet |
 | 2026-12-26 | descriptor, device package, kernel options, boot image and root image built | the computer only |
 
 With another root, the same kernel tree also had the speakers and a USB-C

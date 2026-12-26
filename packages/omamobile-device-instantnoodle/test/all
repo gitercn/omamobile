@@ -78,9 +78,14 @@ PY
 [[ $(axes 0 -4096 0 2>/dev/null) == '10 0 0 96 False False' ]] || fail "the left edge down reads +x"
 echo Off > "$t/class/drm/card0-DSI-1/dpms"
 [[ $(axes 0 0 4096 2>/dev/null) == '0 0 10 96 True False' ]] || fail "face up reads +z, the screen off"
-dropin=systemd/10-instantnoodle-sensor-proxy.conf
-grep -qx 'Requires=' "$dropin" && grep -qx 'ConditionPathExists=' "$dropin" || fail "the unit still needs the AoC"
-grep -qx 'ExecStart=/usr/bin/omamobile-instantnoodle-sensor-proxy' "$dropin" || fail "the unit runs the IIO backend"
+# Its own unit, enabled: a drop-in can't take omamobile-sensor-proxy's
+# Requires=omamobile-aoc.service away
+unit=omamobile-instantnoodle-sensor-proxy.service
+grep -qx 'BusName=net.hadess.SensorProxy' "systemd/$unit" || fail "the unit owns the bus name"
+grep -qx 'ExecStart=/usr/bin/omamobile-instantnoodle-sensor-proxy' "systemd/$unit" || fail "the unit runs the IIO backend"
+! grep -qE '^(Requires|BindsTo|Requisite|Condition[A-Za-z]*)=' "systemd/$unit" || fail "the unit needs nothing this phone lacks"
+grep -qF "\"\$wants/$unit\"" PKGBUILD || fail "the unit is enabled"
+! grep -qF 'omamobile-sensor-proxy.service.d' PKGBUILD || fail "no drop-in for the Pixel's unit"
 echo "ok - sensors"
 
 grep -qx 'AllowSuspend=no' conf/10-instantnoodle-no-suspend.conf || fail "suspend stays off until it has been tested"

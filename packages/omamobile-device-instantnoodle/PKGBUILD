@@ -59,11 +59,13 @@ package() {
   install -Dm644 "$startdir/udev/80-omamobile-bt-addr.rules" "$lib/udev/rules.d/80-omamobile-bt-addr.rules"
   install -Dm644 "$startdir/systemd/omamobile-bt-addr@.service" "$lib/systemd/system/omamobile-bt-addr@.service"
 
-  # The accelerometer and light sensor, through omamobile-sensors' service
+  # The accelerometer and light sensor, with omamobile-sensors' D-Bus code
   install -Dm755 "$startdir/bin/omamobile-instantnoodle-sensor-proxy" \
     "$pkgdir/usr/bin/omamobile-instantnoodle-sensor-proxy"
-  install -Dm644 "$startdir/systemd/10-instantnoodle-sensor-proxy.conf" \
-    "$lib/systemd/system/omamobile-sensor-proxy.service.d/10-instantnoodle.conf"
+  install -Dm644 "$startdir/systemd/omamobile-instantnoodle-sensor-proxy.service" \
+    "$lib/systemd/system/omamobile-instantnoodle-sensor-proxy.service"
+  ln -s ../omamobile-instantnoodle-sensor-proxy.service \
+    "$wants/omamobile-instantnoodle-sensor-proxy.service"
 
   # The power button and suspend
   install -Dm644 "$startdir/conf/10-instantnoodle-power-key.conf" \
