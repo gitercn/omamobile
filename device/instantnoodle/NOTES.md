@@ -12,8 +12,9 @@ stay off the repository.
 | 2026-12-26 | the root image from `userdata` and the boot image from `boot_a`: the desktop at 1080x2400, 90 Hz on the GPU, touch, Wi-Fi, Bluetooth powered, battery and charging readings, the DSPs, SSH over USB, H.264 decoding by `venus` (300 frames the same as the software decoder's) | the phone |
 | 2026-12-26 | front and ultrawide cameras with libcamera 4.24, run from a temporary directory: pictures with sensible exposure | the phone |
 | 2026-12-26 | installed: device package 0.1.1, libcamera 4.24 and the boot image with the PMIC's reboot reason built in: cameras, torch and vibration, tried by the owner | the phone |
-| 2026-12-26 | both speakers and both microphones: a tone on each side, recorded by the microphones; 8 s without a gap through PipeWire with 0.1.2's rule in a separate session. 0.1.1 still asked for S16, which the playback front end doesn't take, and had only "Dummy Output" | the phone, 0.1.2 not installed yet |
-| 2026-12-26 | `reboot-to bootloader` from the initramfs, with the new boot image | not tried yet |
+| 2026-12-26 | both speakers and both microphones: a tone on each side, recorded by the microphones; 8 s without a gap through PipeWire with 0.1.2's rule in a separate session; then installed, and heard by the owner. 0.1.1 still asked for S16, which the playback front end doesn't take, and had only "Dummy Output" | the phone |
+| 2026-12-26 | rebooting to fastboot with the new boot image, tried by the owner | the phone |
+| 2026-12-26 | device package 0.1.3's sensor service, run by hand: lying face up reads +9.9 m/s² on z, and the rotator claims it. The axes are the stock sensor configuration's (x = -y, y = +x, z = +z) | the phone, turning it not tried yet |
 | 2026-12-26 | descriptor, device package, kernel options, boot image and root image built | the computer only |
 
 With another root, the same kernel tree also had the speakers and a USB-C
@@ -132,12 +133,20 @@ open: on this phone `super` no longer holds the stock `vendor`.
 - **Cameras**: the front (IMX471) and ultrawide (IMX481) cameras need
   libcamera 0.7.2-4.24, which has their sensor entries; without them every
   picture is flat grey. Colours are not calibrated. The ultrawide's driver
-  has one mode, 4656x3496 at 7.5 frames/s. The main camera (IMX586) has no
-  driver, and its node in the device tree is commented out.
-- **Auto-rotate**: the kernel has the accelerometer (BMI260), light and
-  proximity sensors (STK3310) and the compass (MMC5603), but nothing serves
-  `net.hadess.SensorProxy` yet: `omamobile-sensors` reads the Pixel's sensor
-  DSP. The Galaxy Tab A7 Lite's IIO backend for it is the model to follow.
+  has one mode, 4656x3496 at 7.5 frames/s.
+- **Main camera** (IMX586): no driver, and its node in the device tree is
+  commented out. The stock module's settings put the sensor in C-PHY mode
+  on three trios (`0x0111` = 3, `0x0114` = 2, 19.2 MHz clock; 4000x3000 at
+  30 frames/s and up), where the other two are four-lane D-PHY. This
+  kernel's CAMSS takes D-PHY only. Two series on linux-media add C-PHY:
+  David Heidelberg's (v9, 2026-06-17) and Anusha Arun Nandi's on top of it
+  (2026-07-17), with SM8250 tables and tested on SM8250. It then needs a
+  sensor driver, libcamera entries and the focus motor.
+- **Positioning**: the GNSS receiver is in the external modem (SDX55M), so
+  the Location tile says "No GNSS" until the modem runs. The Galaxy S20 FE
+  has the same modem working ([its plan](../r8q/MODEM-PLAN.md)).
+- **Proximity** (STK3310) and the compass (MMC5603) have kernel readings
+  that nothing serves; the proximity threshold is not checked.
 - **Shell animations** stutter: quickshell's main thread stays on the little
   cores at about 1 GHz. A utilisation clamp of 512 on that thread alone cut
   the longest block from 65-69 to 43 ms (launcher), 39-43 to 10 ms (quick
