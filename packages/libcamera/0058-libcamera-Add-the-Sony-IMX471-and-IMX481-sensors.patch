@@ -1,0 +1,256 @@
+From d3631fc7860678a598737ae9942c0241673330f0 Mon Sep 17 00:00:00 2001
+From: gitercn <53464166+gitercn@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 20:06:44 +0800
+Subject: [PATCH] libcamera: Add the Sony IMX471 and IMX481 sensors
+
+The front and ultrawide cameras of the OnePlus 8, through Qualcomm's
+CAMSS and the simple pipeline handler with the software ISP.
+
+Without a helper the simple IPA takes the gain register's lowest code, 0,
+as a gain of 0, and the exposure it computes from that never leaves the
+minimum: every picture was a flat dark grey.
+
+Add the helpers: black level 64 at 10 bits on both, and the analogue gain
+1024 / (1024 - code) over 0 to 978, measured on the IMX471 (8.3x and 22.2x
+at codes 900 and 978). The IMX481's driver has the same register and
+range. Add the sensor properties (1.0 um unit cell, two-frame control
+delays) and tuning files with the IMX519's colour matrices as a stand-in,
+as for the IMX386.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/ipa/libipa/camera_sensor_helper.cpp       | 29 ++++++++++
+ src/ipa/simple/data/imx471.yaml               | 58 +++++++++++++++++++
+ src/ipa/simple/data/imx481.yaml               | 58 +++++++++++++++++++
+ src/ipa/simple/data/meson.build               |  2 +
+ .../sensor/camera_sensor_properties.cpp       | 20 +++++++
+ 5 files changed, 167 insertions(+)
+ create mode 100644 src/ipa/simple/data/imx471.yaml
+ create mode 100644 src/ipa/simple/data/imx481.yaml
+
+diff --git a/src/ipa/libipa/camera_sensor_helper.cpp b/src/ipa/libipa/camera_sensor_helper.cpp
+index aab98a1..5f8d942 100644
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -649,6 +649,22 @@ class CameraSensorHelperImx462 : public CameraSensorHelperImx290
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("imx462", CameraSensorHelperImx462)
+ 
++class CameraSensorHelperImx471 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperImx471()
++	{
++		/* 64 at 10 bits, measured on the OnePlus 8's front camera. */
++		blackLevel_ = 4096;
++		/*
++		 * 1024 / (1024 - code) over 0 to 978, measured on the same
++		 * camera (8.3x and 22.2x at codes 900 and 978).
++		 */
++		gain_ = AnalogueGainLinear{ 0, 1024, -1, 1024 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("imx471", CameraSensorHelperImx471)
++
+ class CameraSensorHelperImx477 : public CameraSensorHelper
+ {
+ public:
+@@ -659,6 +675,19 @@ public:
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("imx477", CameraSensorHelperImx477)
+ 
++class CameraSensorHelperImx481 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperImx481()
++	{
++		/* 64 at 10 bits, measured on the OnePlus 8's ultrawide. */
++		blackLevel_ = 4096;
++		/* The IMX471's gain register, with the same range. */
++		gain_ = AnalogueGainLinear{ 0, 1024, -1, 1024 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("imx481", CameraSensorHelperImx481)
++
+ class CameraSensorHelperImx678 : public CameraSensorHelper
+ {
+ public:
+diff --git a/src/ipa/simple/data/imx471.yaml b/src/ipa/simple/data/imx471.yaml
+new file mode 100644
+index 0000000..8a52722
+--- /dev/null
++++ b/src/ipa/simple/data/imx471.yaml
+@@ -0,0 +1,58 @@
++# SPDX-License-Identifier: CC0-1.0 AND BSD-2-Clause
++#
++# Sony IMX471 (the OnePlus 8's front camera), not calibrated yet. The black
++# level comes from the sensor's helper.
++#
++# The colour matrices and the white balance's colour temperature curve are
++# a stand-in, as in imx386.yaml: the IMX519's from libcamera's
++# src/ipa/rpi/vc4/data/imx519.json (rpi.ccm, rpi.awb), Copyright 2019-2020
++# Raspberry Pi Ltd, BSD-2-Clause. Replace them with a calibration of this
++# sensor. The lens is fixed: no Af.
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++      # (colour temperature, R/G, B/G) for ColourTemperature
++      ctCurve: [ 2890.0, 0.7328, 0.3734,
++                 3550.0, 0.6228, 0.4763,
++                 4500.0, 0.5208, 0.5825,
++                 5700.0, 0.4467, 0.6671,
++                 7900.0, 0.3858, 0.7411 ]
++  - Ccm:
++      ccms:
++        - ct: 2890
++          ccm: [ 1.36754, -0.18448, -0.18306,
++                -0.32356,  1.44826, -0.12471,
++                -0.00412, -0.69936,  1.70348 ]
++        - ct: 2920
++          ccm: [ 1.26704,  0.01624, -0.28328,
++                -0.28516,  1.38934, -0.10419,
++                -0.04854, -0.82211,  1.87066 ]
++        - ct: 3550
++          ccm: [ 1.42836, -0.27235, -0.15601,
++                -0.28751,  1.41075, -0.12325,
++                -0.01812, -0.54849,  1.56661 ]
++        - ct: 4500
++          ccm: [ 1.36328, -0.19569, -0.16759,
++                -0.25254,  1.52248, -0.26994,
++                -0.01575, -0.53155,  1.54729 ]
++        - ct: 5700
++          ccm: [ 1.49207, -0.37245, -0.11963,
++                -0.21493,  1.40005, -0.18512,
++                -0.03781, -0.38779,  1.42561 ]
++        - ct: 7900
++          ccm: [ 1.34849, -0.05425, -0.29424,
++                -0.22182,  1.77684, -0.55502,
++                -0.07403, -0.55336,  1.62739 ]
++  # Defaults for applications that do not set the controls.
++  - Adjust:
++      contrast: 1.2
++  # Luma and chroma noise reduction and sharpening, scaled with the gain
++  - Detail:
++      sharpen: 0.6
++      denoise: 0.015
++      chromaDenoise: 0.03
++  - Agc:
++...
+diff --git a/src/ipa/simple/data/imx481.yaml b/src/ipa/simple/data/imx481.yaml
+new file mode 100644
+index 0000000..dc48b4e
+--- /dev/null
++++ b/src/ipa/simple/data/imx481.yaml
+@@ -0,0 +1,58 @@
++# SPDX-License-Identifier: CC0-1.0 AND BSD-2-Clause
++#
++# Sony IMX481 (the OnePlus 8's ultrawide), not calibrated yet. The black
++# level comes from the sensor's helper.
++#
++# The colour matrices and the white balance's colour temperature curve are
++# a stand-in, as in imx386.yaml: the IMX519's from libcamera's
++# src/ipa/rpi/vc4/data/imx519.json (rpi.ccm, rpi.awb), Copyright 2019-2020
++# Raspberry Pi Ltd, BSD-2-Clause. Replace them with a calibration of this
++# sensor. The lens is fixed: no Af.
++%YAML 1.1
++---
++version: 1
++algorithms:
++  - BlackLevel:
++  - Awb:
++      # (colour temperature, R/G, B/G) for ColourTemperature
++      ctCurve: [ 2890.0, 0.7328, 0.3734,
++                 3550.0, 0.6228, 0.4763,
++                 4500.0, 0.5208, 0.5825,
++                 5700.0, 0.4467, 0.6671,
++                 7900.0, 0.3858, 0.7411 ]
++  - Ccm:
++      ccms:
++        - ct: 2890
++          ccm: [ 1.36754, -0.18448, -0.18306,
++                -0.32356,  1.44826, -0.12471,
++                -0.00412, -0.69936,  1.70348 ]
++        - ct: 2920
++          ccm: [ 1.26704,  0.01624, -0.28328,
++                -0.28516,  1.38934, -0.10419,
++                -0.04854, -0.82211,  1.87066 ]
++        - ct: 3550
++          ccm: [ 1.42836, -0.27235, -0.15601,
++                -0.28751,  1.41075, -0.12325,
++                -0.01812, -0.54849,  1.56661 ]
++        - ct: 4500
++          ccm: [ 1.36328, -0.19569, -0.16759,
++                -0.25254,  1.52248, -0.26994,
++                -0.01575, -0.53155,  1.54729 ]
++        - ct: 5700
++          ccm: [ 1.49207, -0.37245, -0.11963,
++                -0.21493,  1.40005, -0.18512,
++                -0.03781, -0.38779,  1.42561 ]
++        - ct: 7900
++          ccm: [ 1.34849, -0.05425, -0.29424,
++                -0.22182,  1.77684, -0.55502,
++                -0.07403, -0.55336,  1.62739 ]
++  # Defaults for applications that do not set the controls.
++  - Adjust:
++      contrast: 1.2
++  # Luma and chroma noise reduction and sharpening, scaled with the gain
++  - Detail:
++      sharpen: 0.6
++      denoise: 0.015
++      chromaDenoise: 0.03
++  - Agc:
++...
+diff --git a/src/ipa/simple/data/meson.build b/src/ipa/simple/data/meson.build
+index eaef79f..cc09cf6 100644
+--- a/src/ipa/simple/data/meson.build
++++ b/src/ipa/simple/data/meson.build
+@@ -2,6 +2,8 @@
+ 
+ conf_files = files([
+     'imx386.yaml',
++    'imx471.yaml',
++    'imx481.yaml',
+     's5k3j1.yaml',
+     's5kgm5.yaml',
+     's5kgn1.yaml',
+diff --git a/src/libcamera/sensor/camera_sensor_properties.cpp b/src/libcamera/sensor/camera_sensor_properties.cpp
+index a2502a2..ba8755f 100644
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -297,6 +297,16 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 				.hblankDelay = 2
+ 			},
+ 		} },
++		{ "imx471", {
++			.unitCellSize = { 1000, 1000 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "imx477", {
+ 			.unitCellSize = { 1550, 1550 },
+ 			.testPatternModes = {},
+@@ -307,6 +317,16 @@ const CameraSensorProperties *CameraSensorProperties::get(const std::string &sen
+ 				.hblankDelay = 3
+ 			},
+ 		} },
++		{ "imx481", {
++			.unitCellSize = { 1000, 1000 },
++			.testPatternModes = {},
++			.sensorDelays = {
++				.exposureDelay = 2,
++				.gainDelay = 2,
++				.vblankDelay = 2,
++				.hblankDelay = 2
++			},
++		} },
+ 		{ "imx519", {
+ 			.unitCellSize = { 1220, 1220 },
+ 			.testPatternModes = {
