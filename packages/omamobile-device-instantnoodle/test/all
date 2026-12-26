@@ -79,11 +79,12 @@ PY
 echo Off > "$t/class/drm/card0-DSI-1/dpms"
 [[ $(axes 0 0 4096 2>/dev/null) == '0 0 10 96 True False' ]] || fail "face up reads +z, the screen off"
 # Its own unit, enabled: a drop-in can't take omamobile-sensor-proxy's
-# Requires=omamobile-aoc.service away
+# Requires=omamobile-aoc.service away, and systemd refuses a second unit with
+# that one's BusName=
 unit=omamobile-instantnoodle-sensor-proxy.service
-grep -qx 'BusName=net.hadess.SensorProxy' "systemd/$unit" || fail "the unit owns the bus name"
+! grep -qE '^(BusName=|Type=dbus)' "systemd/$unit" || fail "the unit shares omamobile-sensor-proxy's BusName"
 grep -qx 'ExecStart=/usr/bin/omamobile-instantnoodle-sensor-proxy' "systemd/$unit" || fail "the unit runs the IIO backend"
-! grep -qE '^(Requires|BindsTo|Requisite|Condition[A-Za-z]*)=' "systemd/$unit" || fail "the unit needs nothing this phone lacks"
+! grep -E '^(Requires|BindsTo|Requisite|Condition[A-Za-z]*)=' "systemd/$unit" | grep -qvx 'Requires=dbus.socket' || fail "the unit needs nothing this phone lacks"
 grep -qF "\"\$wants/$unit\"" PKGBUILD || fail "the unit is enabled"
 ! grep -qF 'omamobile-sensor-proxy.service.d' PKGBUILD || fail "no drop-in for the Pixel's unit"
 echo "ok - sensors"
