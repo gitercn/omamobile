@@ -1,0 +1,52 @@
+#!/bin/bash
+# SPDX-License-Identifier: MIT
+# omamobile-device-instantnoodle's checks; no phone needed.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+conf=../../device/instantnoodle/device.conf
+fail() { echo "not ok - $*" >&2; exit 1; }
+
+sh -n reboot || fail "reboot parses"
+grep -q 'reboot-to bootloader' reboot || fail "reboot passes the reason on"
+grep -q '"download"' reboot-to.c && fail "reboot-to still has another bootloader's reason"
+echo "ok - reboot wrapper"
+
+# The storage rules: every LUN, by the kernel's PARTNAME, and exactly the
+# descriptor's NV_PARTS
+r=udev/10-omamobile-storage.rules
+grep -q 'KERNEL=="sda", MODE="0000"' "$r" || fail "sda's node is inaccessible"
+grep -qF 'KERNEL=="sd[a-f][0-9]*", ENV{PARTNAME}!="userdata", ENV{UDISKS_IGNORE}="1"' "$r" || fail "desktop tools see only userdata"
+grep -v '^#' "$r" | grep -c ID_PART_ENTRY_NAME >/dev/null && fail "the rules match udev's partition name"
+nv=$(sed -n 's/^NV_PARTS="\(.*\)"$/\1/p' "$conf" | tr ' ' '|')
+[[ -n $nv ]] || fail "no NV_PARTS in $conf"
+grep -qF "ENV{PARTNAME}==\"$nv\", RUN+=\"/usr/bin/blockdev --setro \$devnode\"" "$r" || fail "the NV partitions are the descriptor's"
+echo "ok - storage rules"
+
+# The Bluetooth helper is lynx's from its set line down, but for the file
+diff <(sed -n '/^set -euo/,$p' ../omamobile-device-lynx/bin/omamobile-bt-addr | sed 's/lynx-bdaddr/instantnoodle-bdaddr/') \
+  <(sed -n '/^set -euo/,$p' bin/omamobile-bt-addr) || fail "omamobile-bt-addr differs from lynx's"
+grep -q 'ENV{DEVTYPE}=="host"' udev/80-omamobile-bt-addr.rules || fail "the address unit starts for controllers only"
+echo "ok - Bluetooth address"
+
+for f in ucm2/OnePlus/instantnoodle/{instantnoodle,HiFi}.conf; do
+  [[ $(grep -o '\[' "$f" | wc -l) == $(grep -o '\]' "$f" | wc -l) ]] || fail "$f: brackets"
+  [[ $(grep -v '^#' "$f" | grep -o '{' | wc -l) == $(grep -v '^#' "$f" | grep -o '}' | wc -l) ]] || fail "$f: braces"
+done
+grep -v '^#' ucm2/OnePlus/instantnoodle/HiFi.conf | grep -c DISPLAY_PORT >/dev/null && fail "the UCM routes the DisplayPort backend, which the DSP refuses"
+grep -q 'audio.format = "S16LE"' wireplumber/51-omamobile-instantnoodle.conf || fail "the speakers play at 16 bits"
+echo "ok - audio"
+
+grep -qx 'AllowSuspend=no' conf/10-instantnoodle-no-suspend.conf || fail "suspend stays off until it has been tested"
+[[ ! -e auto-sleep-default ]] || fail "auto-sleep without a tested suspend"
+echo "ok - suspend off"
+
+python3 -c 'import json,sys; v=json.load(open("shell/bar-cutout.json")); sys.exit(not v["left"] > 0)' || fail "bar cutout"
+
+# Every file the PKGBUILD installs is here
+while read -r f; do [[ -e $f ]] || fail "PKGBUILD installs $f, which is missing"; done \
+  < <(grep -oE '\$startdir/[A-Za-z0-9@._/-]+' PKGBUILD | sed 's|^\$startdir/||' | sort -u)
+grep -qE '^depends=\(.*\bomamobile-keyring\b' PKGBUILD || fail "the repository's key"
+grep -qx 'provides=(omamobile-device)' PKGBUILD && grep -qx 'conflicts=(omamobile-device)' PKGBUILD || fail "one device package per phone"
+grep -qx 'backup=(etc/pacman.d/omamobile-mirrorlist)' PKGBUILD || fail "the channel survives an upgrade"
+[[ $(cat version) =~ ^[0-9]+(\.[0-9]+)+$ ]] || fail "version"
+echo "ok - package"
