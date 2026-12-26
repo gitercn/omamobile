@@ -11,7 +11,9 @@ stay off the repository.
 | --- | --- | --- |
 | 2026-12-26 | the root image from `userdata` and the boot image from `boot_a`: the desktop at 1080x2400, 90 Hz on the GPU, touch, Wi-Fi, Bluetooth powered, battery and charging readings, the DSPs, SSH over USB, H.264 decoding by `venus` (300 frames the same as the software decoder's) | the phone |
 | 2026-12-26 | front and ultrawide cameras with libcamera 4.24, run from a temporary directory: pictures with sensible exposure | the phone |
-| 2026-12-26 | device package 0.1.1 (sound, torch, vibration) and the boot image with the PMIC's reboot reason built in | the computer only |
+| 2026-12-26 | installed: device package 0.1.1, libcamera 4.24 and the boot image with the PMIC's reboot reason built in: cameras, torch and vibration, tried by the owner | the phone |
+| 2026-12-26 | both speakers and both microphones: a tone on each side, recorded by the microphones; 8 s without a gap through PipeWire with 0.1.2's rule in a separate session. 0.1.1 still asked for S16, which the playback front end doesn't take, and had only "Dummy Output" | the phone, 0.1.2 not installed yet |
+| 2026-12-26 | `reboot-to bootloader` from the initramfs, with the new boot image | not tried yet |
 | 2026-12-26 | descriptor, device package, kernel options, boot image and root image built | the computer only |
 
 With another root, the same kernel tree also had the speakers and a USB-C
