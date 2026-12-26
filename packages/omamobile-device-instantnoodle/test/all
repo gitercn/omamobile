@@ -40,7 +40,11 @@ for route in 'MultiMedia3 Mixer VA_CODEC_DMA_TX_0'; do
   grep -qF "name='$route' 1" <<< "$verb" || fail "the verb sets $route"
   [[ $(grep -cF "name='$route' 1" ucm2/OnePlus/instantnoodle/HiFi.conf) == 1 ]] || fail "$route is set by the verb only"
 done
-grep -q 'audio.format = "S16LE"' wireplumber/51-omamobile-instantnoodle.conf || fail "the speakers play at 16 bits"
+# The front ends' formats (sound/soc/qcom/qdsp6/q6asm-dai.c): S32 only for
+# playback, S16 or S24 for capture; another one leaves "Dummy Output"
+fmt() { grep -v '^#' wireplumber/51-omamobile-instantnoodle.conf | tr '\n' ' ' | grep -oE "~alsa_$1[^}]*} *] *actions[^}]*" | grep -oE 'audio\.format = "[A-Z0-9]+"'; }
+[[ $(fmt output) == 'audio.format = "S32LE"' ]] || fail "playback is S32, the only format the kernel takes"
+[[ $(fmt input) == 'audio.format = "S16LE"' ]] || fail "capture is S16"
 echo "ok - audio"
 
 # The LED's name is the kernel patch's and the shell's torch tile's
