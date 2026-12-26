@@ -132,3 +132,22 @@ open: on this phone `super` no longer holds the stock `vendor`.
 - **Mesa**: `[omamobile]`'s build has no Adreno driver, so the root image is
   built with `--allow-missing "mesa vulkan-panfrost"` and takes Arch Linux
   ARM's Mesa.
+  `mesa` is held back in the phone's `pacman.conf` (`IgnorePkg`), or the
+  first newer `[omamobile]` build would replace it and stop the desktop.
+
+## The root image
+
+A contributor's build (docs/RELEASES.md §10), with the packages this phone
+doesn't use left out of the import:
+
+```
+tools/local-key-init instantnoodle
+tools/fetch-published out/instantnoodle/published
+tools/build-packages --local instantnoodle --import <the packages it needs> packages/omamobile-device-instantnoodle
+KERNEL_OUT=$KERNEL_OUT tools/build-rootfs --local instantnoodle --channel stable --allow-missing "mesa vulkan-panfrost"
+```
+
+On 2026-12-26 the published repository did not have the `aquamarine
+0.16.0-2` that `rootfs/packages.pinned` lists yet, and nothing resolved
+without it. Arch Linux ARM's own file (SHA-256 as pinned, its signature
+good and kept) went into the local repository by hand.
