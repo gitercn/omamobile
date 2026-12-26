@@ -54,9 +54,9 @@ grep -q -- '--device=white:torch' ../omamobile-shell/plugins/omamobile.quicksett
 grep -q 'ATTRS{name}=="aw8697-haptics".*FEEDBACKD_TYPE}="vibra"' udev/72-instantnoodle-feedbackd.rules || fail "feedbackd's vibration motor"
 echo "ok - torch and vibration"
 
-# The sensor service: Android's axes out of the phone's raw readings (the
-# mount matrix as the device tree has it, x = -y, y = +x), upright and on
-# the left edge
+# The sensor service: Android's axes out of the phone's raw readings, x = +y,
+# y = -x whatever the kernel's mount matrix says (0.1.5 used it and the screen
+# was upside down), upright and on both sides
 python3 -m py_compile bin/omamobile-instantnoodle-sensor-proxy && rm -rf bin/__pycache__
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 d=$t/bus/iio/devices/iio:device0; l=$t/bus/iio/devices/iio:device1
@@ -74,8 +74,9 @@ b = m.IioBackend(None)
 print(*(round(v) + 0 for v in b.read_accel()), f'{b.read_light():g}', m.screen_off(), b.has['proximity'])
 PY
 }
-[[ $(axes 4096 0 0 2>/dev/null) == '0 10 0 96 False False' ]] || fail "upright reads +y"
-[[ $(axes 0 -4096 0 2>/dev/null) == '10 0 0 96 False False' ]] || fail "the left edge down reads +x"
+[[ $(axes -4096 0 0 2>/dev/null) == '0 10 0 96 False False' ]] || fail "upright reads +y"
+[[ $(axes 0 4096 0 2>/dev/null) == '10 0 0 96 False False' ]] || fail "the left edge down reads +x"
+[[ $(axes 0 -4096 0 2>/dev/null) == '-10 0 0 96 False False' ]] || fail "the right edge down reads -x"
 echo Off > "$t/class/drm/card0-DSI-1/dpms"
 [[ $(axes 0 0 4096 2>/dev/null) == '0 0 10 96 True False' ]] || fail "face up reads +z, the screen off"
 # Its own unit, enabled: a drop-in can't take omamobile-sensor-proxy's

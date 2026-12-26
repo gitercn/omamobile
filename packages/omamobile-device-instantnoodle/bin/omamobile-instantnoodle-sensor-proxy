@@ -13,7 +13,10 @@ and the screen is on, as the Galaxy Tab A7 Lite's does:
 The STK3310's proximity is left out: its threshold is not checked yet, and a
 wrong "near" would keep a double tap from waking the phone.
 
-The accelerometer's axes come from the kernel's mount matrix (device tree).
+The accelerometer's axes are set here (AXES), not taken from the kernel's
+mount matrix: the device tree's has x and y the other way round, half a turn
+off in the owner's hands. The signs suit iio-sensor-proxy, whose upright reads
+y < 0, so the device tree stays as it is.
 
   omamobile-instantnoodle-sensor-proxy            the service
   omamobile-instantnoodle-sensor-proxy --print    print readings once a second
@@ -26,6 +29,8 @@ import time
 
 ACCEL_MS = 300
 LIGHT_MS = 1000
+# Android's x, y, z out of the BMI260's: held upright the chip's x reads -1 g
+AXES = ((0, 1, 0), (-1, 0, 0), (0, 0, 1))
 SYS = os.environ.get('OMAMOBILE_TEST_SYS', '/sys')
 
 
@@ -69,15 +74,13 @@ class IioBackend:
         self.timers = {}
         if self.accel:
             self.scale = read(self.accel + '/in_accel_scale')
-            rows = read(self.accel + '/in_accel_mount_matrix', str).split(';')
-            self.matrix = [[float(v) for v in row.split(',')] for row in rows]
         if self.light:
             self.light_scale = read(self.light + '/in_illuminance_scale')
 
     def read_accel(self):
         """Android's device frame (reaction to gravity), m/s^2: upright portrait reads +y, face up +z."""
         raw = [read(f'{self.accel}/in_accel_{a}_raw') * self.scale for a in 'xyz']
-        return tuple(sum(m * v for m, v in zip(row, raw)) for row in self.matrix)
+        return tuple(sum(m * v for m, v in zip(row, raw)) for row in AXES)
 
     def read_light(self):
         # Two significant digits: no D-Bus signal for every flicker
