@@ -9,12 +9,14 @@ stay off the repository.
 
 | Date | What | Checked on |
 | --- | --- | --- |
+| 2026-12-26 | the root image from `userdata` and the boot image from `boot_a`: the desktop at 1080x2400, 90 Hz on the GPU, touch, Wi-Fi, Bluetooth powered, battery and charging readings, the DSPs, SSH over USB, H.264 decoding by `venus` (300 frames the same as the software decoder's) | the phone |
+| 2026-12-26 | front and ultrawide cameras with libcamera 4.24, run from a temporary directory: pictures with sensible exposure | the phone |
+| 2026-12-26 | device package 0.1.1 (sound, torch, vibration) and the boot image with the PMIC's reboot reason built in | the computer only |
 | 2026-12-26 | descriptor, device package, kernel options, boot image and root image built | the computer only |
 
-Nothing of this port has run on the phone yet. The kernel tree below has:
-its commit `691b94dd3` ran on this phone from `boot_a` with another root,
-with the panel, GPU, touch, buttons, Wi-Fi, speakers, charging and a USB-C
-monitor working. What works with this root is added here as it is tried.
+With another root, the same kernel tree also had the speakers and a USB-C
+monitor working on this phone. What works with this root is added here as
+it is tried.
 
 ## Slots and what is on them (CONTRIBUTING.md §3.1)
 
@@ -33,8 +35,8 @@ follows it. The reasons on this phone:
 
 | Partition | Written by this port | What it holds |
 | --- | --- | --- |
-| `userdata` | planned: `fastboot flash userdata` (sparse image) | the root image; whatever was there is lost |
-| `boot_a` | planned: `fastboot flash boot_a`, after a RAM start (`fastboot boot`) | the boot image |
+| `userdata` | `fastboot flash userdata` (sparse image) | the root image; whatever was there is lost |
+| `boot_a` | `fastboot flash boot_a`, after a RAM start (`fastboot boot`) | the boot image |
 | `dtbo_a` | no; written before this port | an empty DT table. The stock one is applied onto any DTB ABL starts and breaks a mainline one |
 
 `super`, slot B, `vbmeta_*`, the bootloader, the radio firmware, `persist`
@@ -52,7 +54,8 @@ Linus's tree and linux-omamobile have no OnePlus 8. The kernel is Linux
 [`gitercn/mainline-instantnoodle`, branch `op8-defconfig-drivers`][kernel]
 at `691b94dd3`: [`Xo666/mainline-instantnoodle`][base] with the charger,
 DisplayPort and configuration fixes proposed there in
-[Xo666/mainline-instantnoodle#5][pr5]. Moving the board onto
+[Xo666/mainline-instantnoodle#5][pr5], and [`patches/`](patches) on top
+(the flash LED under the name the torch tile looks for). Moving the board onto
 linux-omamobile is open work.
 
 Its options are that tree's own `op8efi_defconfig` with
@@ -62,6 +65,7 @@ Its options are that tree's own `op8efi_defconfig` with
 ```
 git clone --single-branch -b op8-defconfig-drivers https://github.com/gitercn/mainline-instantnoodle linux
 cd linux && git checkout 691b94dd3
+git am <repo>/device/instantnoodle/patches/*.patch
 make ARCH=arm64 LLVM=1 O=$KERNEL_OUT op8efi_defconfig
 scripts/kconfig/merge_config.sh -m -O $KERNEL_OUT $KERNEL_OUT/.config <repo>/device/instantnoodle/kernel.config
 make ARCH=arm64 LLVM=1 O=$KERNEL_OUT olddefconfig
@@ -123,6 +127,21 @@ open: on this phone `super` no longer holds the stock `vendor`.
 - **Sound through a USB-C monitor**: the ADSP refuses to start the
   DisplayPort port (`0x6020`), so the UCM leaves it out. The picture works,
   4K at 30 Hz (two lanes).
+- **Cameras**: the front (IMX471) and ultrawide (IMX481) cameras need
+  libcamera 0.7.2-4.24, which has their sensor entries; without them every
+  picture is flat grey. Colours are not calibrated. The ultrawide's driver
+  has one mode, 4656x3496 at 7.5 frames/s. The main camera (IMX586) has no
+  driver, and its node in the device tree is commented out.
+- **Auto-rotate**: the kernel has the accelerometer (BMI260), light and
+  proximity sensors (STK3310) and the compass (MMC5603), but nothing serves
+  `net.hadess.SensorProxy` yet: `omamobile-sensors` reads the Pixel's sensor
+  DSP. The Galaxy Tab A7 Lite's IIO backend for it is the model to follow.
+- **Shell animations** stutter: quickshell's main thread stays on the little
+  cores at about 1 GHz. A utilisation clamp of 512 on that thread alone cut
+  the longest block from 65-69 to 43 ms (launcher), 39-43 to 10 ms (quick
+  settings) and 25-28 to 8 ms (recents). Not in the device package yet; its
+  power cost is not measured.
+- **Fingerprint reader**: no driver.
 - **Modem**: no calls, texts or mobile data; the external SDX55M is not
   started.
 - **Charging**: OnePlus's own fast charging (Warp) is not implemented. USB PD
