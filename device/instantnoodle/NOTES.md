@@ -232,6 +232,14 @@ speakers, so the device package ranks it above them.
 
 - **Suspend** is off (`10-instantnoodle-no-suspend.conf`) until a wake from
   s2idle has been tested.
+- **Idle power**: about 246 mA (0.93 W) with the screen off, on Wi-Fi and
+  unplugged, so roughly 11 hours. Device package 0.1.9 took it down from
+  296 mA with Wi-Fi power save. Measured on 2026-12-27 with the fuel gauge,
+  45 s a step, power save switched by `iw`; every other step was within
+  5 mA: Wi-Fi off altogether, dictation stopped, the sensor service stopped,
+  runtime suspend allowed for USB. The SoC never enters its deep states
+  (`qcom_stats`: `aosd`, `cxsd` and `ddr` stay at 0) while the system runs,
+  so the rest needs suspend.
 - **Cameras**: the front (IMX471) and ultrawide (IMX481) sensors need
   libcamera's sensor entries; without them every picture is flat grey.
   [#934](https://github.com/omamobile/omamobile/pull/934) adds both with the

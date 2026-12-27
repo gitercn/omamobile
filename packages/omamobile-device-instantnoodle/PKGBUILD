@@ -19,7 +19,8 @@ depends=(bash systemd omamobile-keyring alsa-ucm-conf linux-firmware-qcom
 provides=(omamobile-device)
 conflicts=(omamobile-device)
 # The install writes the channel into this file (rootfs/build-inside)
-backup=(etc/pacman.d/omamobile-mirrorlist)
+backup=(etc/pacman.d/omamobile-mirrorlist
+        etc/NetworkManager/conf.d/zz-omamobile-wifi-powersave.conf)
 
 build() {
   # No libc: one system call
@@ -38,6 +39,9 @@ package() {
   install -Dm644 "$startdir/conf/10-omamobile-usb.conf" "$lib/NetworkManager/conf.d/10-omamobile-usb.conf"
   install -Dm644 "$startdir/conf/20-instantnoodle-wifi-address.conf" \
     "$lib/NetworkManager/conf.d/20-instantnoodle-wifi-address.conf"
+  # In /etc, to be read after Omarchy's laptop default, which turns it off
+  install -Dm644 "$startdir/conf/zz-omamobile-wifi-powersave.conf" \
+    "$pkgdir/etc/NetworkManager/conf.d/zz-omamobile-wifi-powersave.conf"
 
   # SSH, by key only
   install -Dm644 "$startdir/conf/sshd-omamobile.conf" "$pkgdir/etc/ssh/sshd_config.d/omamobile.conf"

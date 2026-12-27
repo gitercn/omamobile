@@ -98,6 +98,13 @@ grep -qF "\"\$wants/$unit\"" PKGBUILD || fail "the unit is enabled"
 ! grep -qF 'omamobile-sensor-proxy.service.d' PKGBUILD || fail "no drop-in for the Pixel's unit"
 echo "ok - sensors"
 
+# Read after Omarchy's file, which sets 2 (off)
+wp=conf/zz-omamobile-wifi-powersave.conf
+[[ $(grep -v '^#' "$wp" | paste -sd' ') == '[connection] wifi.powersave=3' ]] || fail "Wi-Fi power save on"
+printf '%s\n' omarchy-wifi-powersave.conf "${wp##*/}" | LC_ALL=C sort -c || fail "Omarchy's file would win"
+grep -qF "\"\$pkgdir/etc/NetworkManager/conf.d/${wp##*/}\"" PKGBUILD || fail "Wi-Fi power save is installed in /etc"
+echo "ok - Wi-Fi power save"
+
 grep -qx 'AllowSuspend=no' conf/10-instantnoodle-no-suspend.conf || fail "suspend stays off until it has been tested"
 [[ ! -e auto-sleep-default ]] || fail "auto-sleep without a tested suspend"
 echo "ok - suspend off"
@@ -109,6 +116,7 @@ while read -r f; do [[ -e $f ]] || fail "PKGBUILD installs $f, which is missing"
   < <(grep -oE '\$startdir/[A-Za-z0-9@._/-]+' PKGBUILD | sed 's|^\$startdir/||' | sort -u)
 grep -qE '^depends=\(.*\bomamobile-keyring\b' PKGBUILD || fail "the repository's key"
 grep -qx 'provides=(omamobile-device)' PKGBUILD && grep -qx 'conflicts=(omamobile-device)' PKGBUILD || fail "one device package per phone"
-grep -qx 'backup=(etc/pacman.d/omamobile-mirrorlist)' PKGBUILD || fail "the channel survives an upgrade"
+(source ./PKGBUILD; [[ ${backup[*]} == 'etc/pacman.d/omamobile-mirrorlist etc/NetworkManager/conf.d/zz-omamobile-wifi-powersave.conf' ]]) ||
+  fail "the channel and the owner's Wi-Fi setting survive an upgrade"
 [[ $(cat version) =~ ^[0-9]+(\.[0-9]+)+$ ]] || fail "version"
 echo "ok - package"
