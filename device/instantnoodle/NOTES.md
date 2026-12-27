@@ -330,6 +330,34 @@ the default route, all 15 partitions stay read-only.
 
 Not tried: suspend with the modem running, calls.
 
+## Speakers
+
+The owner heard music crackle. Measured on 2026-12-27 with test tones and the
+phone's own microphones, the battery at 4.0 V:
+
+- **Main speaker** (amplifier `0x35`, right channel): clean up to -7 dBFS,
+  clipping hard from -6 dBFS on at 400, 1200 and 2500 Hz alike. That is the
+  battery's voltage: the level is the same with the boost converter off.
+- **Earpiece** (`0x34`, left channel): at 1200 Hz 7 % distortion at -36 dBFS,
+  31 % at -24, 83 % at -9. It follows the loudness, not the signal: with
+  12 dB less gain in the amplifier the same loudness has the same
+  distortion, so it is the speaker itself or its line. Whether every
+  OnePlus 8's does this is not known [?].
+- **The amplifiers' registers** hold their reset values on both. The vendor
+  driver's settings for this revision (`0x0c74`) change nothing but the gain,
+  2 dB more. The kernel driver turned the boost converter on with its highest
+  voltage because of variables it didn't initialize; fixed in the port's
+  tree, not in the installed boot image yet.
+- No gap or click in 8 s of a steady tone.
+
+Stock runs NXP's speaker protection on the DSP, which we don't send. Device
+package 0.1.11 has a PipeWire filter instead: mono on the main speaker, a
+200 Hz high-pass and a limiter at -8 dBFS, the earpiece silent. Tried without
+the limiter, with 20 tones at once (peaks at 0 dBFS, full volume): 10 % of
+the sound was distortion before, 5 % with the high-pass and 4.4 dB less; next
+to the earpiece 19 % and 5 %. Don't raise the boost voltage without the
+protection.
+
 ## USB-C monitor
 
 The picture is 4K at 30 Hz (two lanes). Two kernel faults were in the way of
