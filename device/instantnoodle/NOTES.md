@@ -5,10 +5,44 @@ Findings from one retail OnePlus 8 (`IN2010`, `oneplus,instantnoodle`,
 Qualcomm SM8250 / Snapdragon 865), newest first. Identifiers and captures
 stay off the repository.
 
+## Read this first: there is no stock system to go back to
+
+**This phone has no stock Android on either slot.** Slot A holds the same
+boot image as slot B, not stock, and `super` no longer holds stock's system.
+A start that fails can't fall back to Android. The maintainer allowed the
+port on that basis ([2026-12-27][ruling]), and the phone stays out of the
+installer and the install tools: `BOOT_METHOD=android-v0` makes
+`bin/omamobile flash`, `push` and `fastboot` and `tools/install-phone`
+refuse it. Everything on it was written by hand by its owner.
+
+If a start fails, in this order:
+
+1. **Fastboot by the buttons.** Power off, then hold Volume Up, Volume Down
+   and Power together until the fastboot screen appears. Holding the same
+   three also restarts a phone that hangs (done on this one, 2026-12-26).
+   The bootloader is stock's and this port never writes it. Don't wait for
+   the phone to change slots by itself: starts don't seem to use up tries
+   ("Slot flags" below).
+2. **Start a known good boot image from RAM**, `fastboot boot boot.img`. It
+   writes nothing. If that one starts, the boot image was at fault: flash the
+   good one to `boot_b`.
+3. **Slot A**, `fastboot --set-active=a`: the same boot image and the same
+   root on `userdata`, so it only helps when `boot_b` or `dtbo_b` is damaged.
+   It rewrites the partition table's slot flags.
+4. **A broken root**: flash the root image to `userdata` again. Everything on
+   it is lost.
+5. **Stock Android** comes back only from the full backup of this phone's own
+   partitions, made before the first write, over EDL (Qualcomm's 9008 mode).
+   Four partitions were written back that way on 2026-12-26; a complete
+   restore has not been tried. Without such a backup, don't write anything.
+
+[ruling]: https://github.com/omamobile/omamobile/pull/1680#issuecomment-8109563545
+
 ## State
 
 | Date | What | Checked on |
 | --- | --- | --- |
+| 2026-12-27 | a second start from slot B: the slot flags are as after the first (below, "Slot flags"). A fresh read-only backup of 18 partitions (the modem's, `persist` and other calibration), checked against checksums taken on the phone | the phone |
 | 2026-12-26 | started from slot B, with device package 0.1.8 and the kernel below: Wi-Fi, speakers, microphones and the DSPs up, no failed units; `tools/phone-smoke` passes every required check | the phone |
 | 2026-12-26 | a USB-C monitor's sound: PipeWire switches to the monitor when it is plugged in and back to the speakers when it is taken out; heard by the owner. Plugging it in no longer takes the network down (below, "USB-C monitor") | the phone |
 | 2026-12-26 | the root image from `userdata` and the boot image from `boot_a`: the desktop at 1080x2400, 90 Hz on the GPU, touch, Wi-Fi, Bluetooth powered, battery and charging readings, the DSPs, SSH over USB, H.264 decoding by `venus` (300 frames the same as the software decoder's) | the phone |
@@ -24,9 +58,9 @@ stay off the repository.
 
 **Slot A does not hold stock Android.** This is a §3.1 event. The owner had
 replaced stock with another Linux system before this port began (`boot_a`,
-`dtbo_a` and `super`). The maintainer has not ruled on it for this phone.
-Full backups of its original partitions, taken before that, are kept off
-the repository.
+`dtbo_a` and `super`). Full backups of its original partitions, taken before
+that, are kept off the repository. What the maintainer decided, and the way
+back, are at the top of this file.
 
 The port runs from slot B since 2026-12-26. Its first starts, the same day,
 were from slot A. It is put on the phone by hand with `fastboot`:
@@ -42,7 +76,9 @@ were from slot A. It is put on the phone by hand with `fastboot`:
 | `storsec_b`, `reserve2`, `reserve3`, `reserve4` | once, in EDL mode | this phone's own backup of them. An earlier flash of stock firmware, outside this port, had overwritten them |
 
 `super`, `vbmeta_*`, the bootloader, the radio firmware, `persist` and the
-modem's partitions are not written by this port.
+modem's partitions are not written by this port. This phone has no
+`persist_bkp` partition: it is in neither its partition tables nor the
+backup.
 
 **The two slots hold different firmware builds**: A's is ColorOS from June
 2023, B's from April 2024 but for `uefisecapp_b`, `imagefv_b` and `logo_b`,
@@ -51,13 +87,21 @@ which are A's. Both start this kernel. Nothing here changes that.
 **Slot flags** are GPT attributes on this phone, so `fastboot
 --set-active=b`, which made the switch, rewrites the partition table. After
 the first start from B, `boot_b` read active, priority 3, 7 tries left, not
-successful, and `boot_a` priority 2, 7 tries left, not successful. Whether
-later starts use up tries is not known yet. There is no `SLOT_B_MARK`: that
-needs a §3.1 entry first.
+successful, and `boot_a` priority 2, 7 tries left, not successful. After the
+second start from B, on 2026-12-27, both read the same, so a start doesn't
+seem to use up a try. Those are the GPT attributes as Linux reads them at
+boot. `fastboot getvar all` says the same later that day:
 
-The way back: `fastboot --set-active=a` starts the boot image in slot A. For
-the system before this port, flash its boot image to `boot_a` as well; its
-root is in `super`, which this port doesn't touch.
+| | `slot-successful` | `slot-unbootable` | `slot-retry-count` |
+| --- | --- | --- | --- |
+| `a` | no | no | 7 |
+| `b` (current) | no | no | 7 |
+
+There is no `SLOT_B_MARK`: that needs a §3.1 entry first. Nothing more is
+flashed or switched until the maintainer has looked at the flags.
+
+For the system before this port, flash its boot image to `boot_a`; its root
+is in `super`, which this port doesn't touch.
 
 ## Where the kernel comes from
 
@@ -67,7 +111,9 @@ Linus's tree and linux-omamobile have no OnePlus 8. The kernel is Linux
 at commit `973d5b02faef`: [`Xo666/mainline-instantnoodle`][base] with the
 charger, DisplayPort and configuration fixes proposed there in
 [Xo666/mainline-instantnoodle#5][pr5], and seven commits on top. Moving the
-board onto linux-omamobile is open work.
+board onto linux-omamobile is open work. The base commit brings in several
+drivers at once; where each came from and under which licence has to be
+listed before that.
 
 | Commits on top | What for |
 | --- | --- |
