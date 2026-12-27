@@ -105,6 +105,28 @@ printf '%s\n' omarchy-wifi-powersave.conf "${wp##*/}" | LC_ALL=C sort -c || fail
 grep -qF "\"\$pkgdir/etc/NetworkManager/conf.d/${wp##*/}\"" PKGBUILD || fail "Wi-Fi power save is installed in /etc"
 echo "ok - Wi-Fi power save"
 
+# The speakers' filter: what reaches the amplifiers stays under their clipping
+# at -6 dBFS, and the earpiece is silent
+sp=pipewire/60-omamobile-instantnoodle-speaker.conf
+python3 - "$sp" <<'PY' || fail "the speakers' filter"
+import re, sys
+s = '\n'.join(l for l in open(sys.argv[1]).read().splitlines() if not l.lstrip().startswith('#'))
+nodes = {m[1]: {k: float(v) for k, v in re.findall(r'"([^"]+)" = (-?[0-9.]+)', m[2] or '')}
+         for m in re.finditer(r'\bname = (\w+) .*?label = \w+\s*(?:control = \{(.*?)\})?', s)}
+assert set(nodes) == {'in_l', 'in_r', 'ear', 'main', 'hp1', 'hp2', 'lim'}, nodes
+assert nodes['lim']['Limit (dB)'] <= -7 and nodes['lim']['Input gain (dB)'] <= 0
+assert not any(nodes['ear'].values()) and sum(nodes['main'].values()) == 1
+links = re.findall(r'output = "(\w+):[^"]+"\s+input = "(\w+):', s)
+assert all(a in nodes and b in nodes for a, b in links)
+assert re.search(r'outputs = \[ "ear:Out" "lim:Output 1" \]', s), 'left is the earpiece, right the main speaker'
+assert 'flags = [ nofail ]' in s and 'filter.smart = true' in s
+assert 'filter.smart.target = { node.name = "alsa_output.platform-sound.HiFi__Speaker__sink" }' in s
+for k in ('dont-fallback', 'linger'): assert f'node.{k} = true' in s.split('playback.props')[1], k
+assert all(s.count(a) == s.count(b) for a, b in ('{}', '[]'))
+PY
+grep -qE '^ +.*\bswh-plugins\)' PKGBUILD || fail "the limiter's plugin is a dependency"
+echo "ok - speakers"
+
 grep -qx 'AllowSuspend=no' conf/10-instantnoodle-no-suspend.conf || fail "suspend stays off until it has been tested"
 [[ ! -e auto-sleep-default ]] || fail "auto-sleep without a tested suspend"
 echo "ok - suspend off"

@@ -12,9 +12,10 @@ license=(MIT)
 # vulkan-freedreno: the Adreno 650's Vulkan driver (Turnip).
 # bluez-utils: btmgmt, for omamobile-bt-addr.
 # omamobile-sensors: the sensor service's D-Bus side and auto-rotate.
+# swh-plugins: the speakers' limiter.
 depends=(bash systemd omamobile-keyring alsa-ucm-conf linux-firmware-qcom
          linux-firmware-atheros vulkan-freedreno bluez-utils util-linux
-         networkmanager 'omamobile-sensors>=0.2.3' python-gobject)
+         networkmanager 'omamobile-sensors>=0.2.3' python-gobject swh-plugins)
 # The modem is off until its owner runs omamobile-instantnoodle-modem on,
 # which names what is missing
 optdepends=('rmtfs: the modem (its file system, served read-only)'
@@ -93,6 +94,9 @@ package() {
   ln -s ../../OnePlus/instantnoodle/instantnoodle.conf "$ucm/conf.d/sm8250/OnePlus8.conf"
   install -Dm644 "$startdir/wireplumber/51-omamobile-instantnoodle.conf" \
     "$pkgdir/usr/share/wireplumber/wireplumber.conf.d/51-omamobile-instantnoodle.conf"
+  # The speakers' filter: mono on the main one, limited before it clips
+  install -Dm644 "$startdir/pipewire/60-omamobile-instantnoodle-speaker.conf" \
+    "$pkgdir/usr/share/pipewire/pipewire.conf.d/60-omamobile-instantnoodle-speaker.conf"
 
   # The modem: nothing here is enabled, and its driver doesn't load by itself
   local modem=omamobile-instantnoodle-modem unit
