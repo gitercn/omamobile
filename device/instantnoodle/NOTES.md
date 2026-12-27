@@ -23,8 +23,8 @@ If a start fails, in this order:
    so does holding Volume Up and Power alone (2026-12-27, in the running
    system). Both cut the power without a clean shutdown.
    The bootloader is stock's and this port never writes it. Don't wait for
-   the phone to change slots by itself: starts don't seem to use up tries
-   ("Slot flags" below).
+   the phone to change slots by itself: starts use up no tries ("Slot flags"
+   below).
 2. **Start a known good boot image from RAM**, `fastboot boot boot.img`. It
    writes nothing. If that one starts, the boot image was at fault: flash the
    good one to `boot_b`.
@@ -91,17 +91,40 @@ which are A's. Both start this kernel. Nothing here changes that.
 --set-active=b`, which made the switch, rewrites the partition table. After
 the first start from B, `boot_b` read active, priority 3, 7 tries left, not
 successful, and `boot_a` priority 2, 7 tries left, not successful. After the
-second start from B, on 2026-12-27, both read the same, so a start doesn't
-seem to use up a try. Those are the GPT attributes as Linux reads them at
-boot. `fastboot getvar all` says the same later that day:
+second start from B, on 2026-12-27, both read the same. Those are the GPT
+attributes as Linux reads them at boot. `fastboot getvar all` says the same
+later that day:
 
 | | `slot-successful` | `slot-unbootable` | `slot-retry-count` |
 | --- | --- | --- | --- |
 | `a` | no | no | 7 |
 | `b` (current) | no | no | 7 |
 
+A start uses up no try here, and the bootloader's code says why. Slot B's
+`abl` (built 2024-06-06, disassembled from the backup) takes a try from a
+slot that is not successful only when the *other* slot is: the new count is
+the old one minus the other slot's successful bit. Slot A's (2023) does the
+same. So with neither slot marked, starts are not limited, and the phone
+never changes slots by itself. **Marking slot A successful would make slot B
+count down from 7.** Nothing in this port marks a slot.
+
 There is no `SLOT_B_MARK`: that needs a §3.1 entry first. Nothing more is
 flashed or switched until the maintainer has looked at the flags.
+
+**Written in EDL mode (9008)**, from the logs and notes, after the complete backup of
+2026-12-16 and 17. Only the last one belongs to this port:
+
+| Date | What | Partitions |
+| --- | --- | --- |
+| 2026-12-19 | a write test | `boot_b` with its own backup, and 1 MB in `logdump`, put back afterwards |
+| 2026-12-19 | stock H2OS 11, then stock ColorOS 13 (F.68) | slot A's bootloader and firmware, `boot_a`, `dtbo_a`, `recovery_a`, `vbmeta_a`, `vbmeta_system_a`; `uefisecapp_b`, `imagefv_b`, `logo_b`; the shared `apdp`, `msadp` (H2OS only), `spunvm`, `logfs`, `config`, `modemdump`, `op2`, `mdm_oem_stanvbk`, `super`, `metadata`, `userdata`; ColorOS also `reserve2`, whose image is larger than the partition and ran over `reserve3`, `reserve4` and `storsec_b` |
+| 2026-12-26 | the phone's own backup | `storsec_b`, `reserve2`, `reserve3`, `reserve4`, read back identical |
+
+`mdm_oem_stanvbk` is one of the modem's: it held the H2OS package's file and
+now holds ColorOS's, neither unique to this phone. Never written in EDL mode:
+the partition tables, `persist`, `param`, `devinfo`, `frp`, `secdata`,
+`modemst*`, `fsg`, `fsc`, `mdm1m9kefs*`, `mdm_oem_dycnvbk`, the UFS firmware
+and the rest of slot B.
 
 For the system before this port, flash its boot image to `boot_a`; its root
 is in `super`, which this port doesn't touch.
