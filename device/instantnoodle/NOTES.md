@@ -19,7 +19,9 @@ If a start fails, in this order:
 
 1. **Fastboot by the buttons.** Power off, then hold Volume Up, Volume Down
    and Power together until the fastboot screen appears. Holding the same
-   three also restarts a phone that hangs (done on this one, 2026-12-26).
+   three also restarts a phone that hangs (done on this one, 2026-12-26), and
+   so does holding Volume Up and Power alone (2026-12-27, in the running
+   system). Both cut the power without a clean shutdown.
    The bootloader is stock's and this port never writes it. Don't wait for
    the phone to change slots by itself: starts don't seem to use up tries
    ("Slot flags" below).
@@ -42,6 +44,7 @@ If a start fails, in this order:
 
 | Date | What | Checked on |
 | --- | --- | --- |
+| 2026-12-27 | Volume Up and Power held in the running system restart the phone: the journal ends without any shutdown message, and the next start is normal, from slot B with no failed units. The partition table's slot flags are still those below | the phone, by the owner |
 | 2026-12-27 | a second start from slot B: the slot flags are as after the first (below, "Slot flags"). A fresh read-only backup of 18 partitions (the modem's, `persist` and other calibration), checked against checksums taken on the phone | the phone |
 | 2026-12-26 | started from slot B, with device package 0.1.8 and the kernel below: Wi-Fi, speakers, microphones and the DSPs up, no failed units; `tools/phone-smoke` passes every required check | the phone |
 | 2026-12-26 | a USB-C monitor's sound: PipeWire switches to the monitor when it is plugged in and back to the speakers when it is taken out; heard by the owner. Plugging it in no longer takes the network down (below, "USB-C monitor") | the phone |
