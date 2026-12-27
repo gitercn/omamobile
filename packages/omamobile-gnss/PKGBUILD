@@ -8,7 +8,9 @@ arch=(aarch64)
 url="https://github.com/omamobile/omamobile"
 license=(MIT)
 depends=(bash python curl iproute2 util-linux coreutils systemd geoclue libnotify)
-optdepends=('gpsd: NMEA for gpsd clients through /run/omamobile-gnss/nmea-tty')
+optdepends=('gpsd: NMEA for gpsd clients through /run/omamobile-gnss/nmea-tty'
+            'python-gobject: receivers in a Qualcomm modem (omamobile-gnss-qmi)'
+            'libqmi: receivers in a Qualcomm modem (omamobile-gnss-qmi)')
 backup=(etc/geoclue/conf.d/90-omamobile-gnss.conf etc/omamobile/gnss.conf)
 install=omamobile-gnss.install
 

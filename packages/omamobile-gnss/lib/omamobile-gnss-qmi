@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""omamobile-gnss-qmi: a Qualcomm modem's GNSS engine as the NMEA source.
+
+For phones whose receiver is part of a Qualcomm modem with the QMI location
+service (LOC) on QRTR. Runs in omamobile-gnss.service while an app wants a
+position: opens a session on the modem, writes its NMEA sentences to the FIFO
+omamobile-gnss-nmea reads, and closes the session on SIGTERM. The modem also
+ends the session by itself when this process goes away.
+
+The QRTR node comes from /usr/share/omamobile/gnss/qmi-node, which the phone's
+device package ships. ModemManager isn't needed and isn't disturbed: LOC is a
+service of its own on QRTR.
+
+Before the start the modem gets the system's time and its engine lock is
+cleared: with the lock the engine refuses host sessions. No coordinate is
+ever logged. Needs python-gobject, libqmi and libqrtr-glib.
+"""
+
+import argparse
+import os
+import signal
+import stat
+import sys
+import time
+
+FIFO = "/run/omamobile-gnss/nmea_out"
+NODE = "/usr/share/omamobile/gnss/qmi-node"
+SESSION = 1
+TIME_UNCERTAINTY_MS = 1000
+
+
+def log(msg):
+    print(f"omamobile-gnss-qmi: {msg}", file=sys.stderr, flush=True)
+
+
+def read_node(path):
+    with open(path, encoding="ascii") as f:
+        text = f.read().strip()
+    if not text.isascii() or not text.isdigit() or not 0 < int(text) < 65536:
+        raise ValueError(f"{path}: not a QRTR node number")
+    return int(text)
+
+
+def fix_satellites(sentence):
+    """Satellites used, when the sentence is a GGA with a fix; None otherwise."""
+    fields = sentence.split("*")[0].split(",")
+    if len(fields) < 8 or fields[0][3:] != "GGA" or fields[6] in ("", "0"):
+        return None
+    return int(fields[7]) if fields[7].isdigit() else 0
+
+
+def open_fifo(path):
+    os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
+    try:
+        os.mkfifo(path, 0o600)
+    except FileExistsError:
+        if not stat.S_ISFIFO(os.lstat(path).st_mode):
+            raise
+    # O_RDWR: open without waiting for the bridge, and survive its restart
+    return os.open(path, os.O_RDWR | os.O_NONBLOCK | os.O_NOFOLLOW)
+
+
+class Output:
+    """Whole sentences into the FIFO; dropped while nobody empties it."""
+
+    def __init__(self, fd):
+        self.fd = fd
+        self.start = time.monotonic()
+        self.fixed = False
+        self.sentences = 0
+
+    def write(self, sentence):
+        sentence = sentence.strip("\0\r\n ")
+        if not sentence.startswith("$"):
+            return
+        try:
+            os.write(self.fd, sentence.encode("ascii", "replace") + b"\r\n")
+        except BlockingIOError:
+            return
+        self.sentences += 1
+        used = None if self.fixed else fix_satellites(sentence)
+        if used is not None:
+            self.fixed = True
+            log(f"first fix after {time.monotonic() - self.start:.0f} s, {used} satellites used")
+
+
+class Engine:
+    """The session: each step starts the next one from its callback."""
+
+    def __init__(self, node, output):
+        import gi
+        gi.require_version("Qmi", "1.0")
+        gi.require_version("Qrtr", "1.0")
+        from gi.repository import GLib, Qmi, Qrtr
+        self.GLib, self.Qmi, self.Qrtr = GLib, Qmi, Qrtr
+        try:
+            from gi.repository import GLibUnix
+            self.signal_add = GLibUnix.signal_add
+        except (ImportError, AttributeError):  # before GLib 2.80's own namespace
+            self.signal_add = GLib.unix_signal_add
+        self.node_id, self.output = node, output
+        self.loop = GLib.MainLoop()
+        self.status = 0
+        self.keep = []  # the bus, node and device must outlive their callbacks
+        self.client = None
+
+    def on_exception(self, kind, error, trace):
+        sys.__excepthook__(kind, error, trace)
+        self.fail("internal error")
+
+    def fail(self, msg):
+        log(msg)
+        self.status = 1
+        self.loop.quit()
+
+    def run(self):
+        for s in (signal.SIGTERM, signal.SIGINT):
+            self.signal_add(self.GLib.PRIORITY_HIGH, s, self.stop)
+        # PyGObject prints an exception from a callback and goes on: end instead
+        sys.excepthook = self.on_exception
+        self.Qrtr.Bus.new(1000, None, self.on_bus)
+        self.loop.run()
+        return self.status
+
+    def finish(self, what, call):
+        try:
+            result = call()
+        except self.GLib.Error as e:
+            self.fail(f"{what}: {e.message}")
+            return None
+        self.keep.append(result)
+        return result
+
+    def on_bus(self, _source, result, *_):
+        bus = self.finish("QRTR", lambda: self.Qrtr.Bus.new_finish(result))
+        if bus:
+            bus.connect("node-removed", self.on_node_removed)
+            bus.wait_for_node(self.node_id, 5000, None, self.on_node)
+
+    def on_node_removed(self, _bus, node):
+        if node == self.node_id:
+            self.fail("the modem went away")
+
+    def on_node(self, bus, result, *_):
+        node = self.finish("the modem isn't on QRTR", lambda: bus.wait_for_node_finish(result))
+        if node:
+            self.Qmi.Device.new_from_node(node, None, self.on_device)
+
+    def on_device(self, _source, result, *_):
+        device = self.finish("QMI device", lambda: self.Qmi.Device.new_from_node_finish(result))
+        if device:
+            device.open(self.Qmi.DeviceOpenFlags.NONE, 15, None, self.on_open)
+
+    def on_open(self, device, result, *_):
+        if self.finish("QMI open", lambda: device.open_finish(result)):
+            device.allocate_client(self.Qmi.Service.LOC, self.Qmi.CID_NONE, 10, None, self.on_client)
+
+    def on_client(self, device, result, *_):
+        self.client = self.finish("the modem has no location service",
+                                  lambda: device.allocate_client_finish(result))
+        if self.client:
+            self.client.connect("nmea", self.on_nmea)
+            self.steps = iter(self.requests())
+            self.next()
+
+    def requests(self):
+        """(name, method, input, needed) in order."""
+        q = self.Qmi
+        i = q.MessageLocRegisterEventsInput.new()
+        i.set_event_registration_mask(q.LocEventRegistrationFlag.NMEA)
+        yield "register for NMEA", "register_events", i, True
+        i = q.MessageLocInjectUtcTimeInput.new()
+        i.set_utc_time(int(time.time() * 1000))
+        i.set_time_uncertainty(TIME_UNCERTAINTY_MS)
+        yield "inject the time", "inject_utc_time", i, False
+        i = q.MessageLocSetEngineLockInput.new()
+        i.set_lock_type(q.LocLockType.NONE)
+        yield "clear the engine lock", "set_engine_lock", i, False
+        t = q.LocNmeaType
+        i = q.MessageLocSetNmeaTypesInput.new()
+        i.set_nmea_types(t.GGA | t.RMC | t.GSV | t.GSA)
+        yield "choose the NMEA sentences", "set_nmea_types", i, False
+        i = q.MessageLocStartInput.new()
+        i.set_session_id(SESSION)
+        i.set_fix_recurrence_type(q.LocFixRecurrenceType.PERIODIC_FIXES)
+        i.set_intermediate_report_state(q.LocIntermediateReportState.ENABLE)
+        i.set_minimum_interval_between_position_reports(1000)
+        yield "start the session", "start", i, True
+
+    def next(self):
+        step = next(self.steps, None)
+        if step is None:
+            log("session started")
+            return
+        name, method, request, needed = step
+
+        def done(client, result, *_):
+            try:
+                getattr(client, method + "_finish")(result).get_result()
+            except self.GLib.Error as e:
+                if needed:
+                    self.fail(f"{name}: {e.message}")
+                    return
+                log(f"{name}: {e.message}; going on")
+            self.next()
+        getattr(self.client, method)(request, 10, None, done)
+
+    def on_nmea(self, _client, output):
+        try:
+            sentence = output.get_nmea_string()
+        except self.GLib.Error:
+            return
+        # PyGObject returns (ok, value) or the value, by the binding's version
+        self.output.write(sentence[-1] if isinstance(sentence, tuple) else sentence)
+
+    def stop(self):
+        log(f"stopping after {self.output.sentences} sentences")
+        if not self.client:
+            self.loop.quit()
+            return False
+        i = self.Qmi.MessageLocStopInput.new()
+        i.set_session_id(SESSION)
+        self.client.stop(i, 3, None, lambda *_: self.loop.quit())
+        return False
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--fifo", default=FIFO)
+    ap.add_argument("--node", type=int, help=f"the modem's QRTR node (default: from {NODE})")
+    args = ap.parse_args()
+    try:
+        node = args.node or read_node(NODE)
+        output = Output(open_fifo(args.fifo))
+    except (OSError, ValueError) as e:
+        log(e)
+        return 1
+    return Engine(node, output).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

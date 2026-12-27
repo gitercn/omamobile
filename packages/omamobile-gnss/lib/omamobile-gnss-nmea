@@ -32,9 +32,11 @@ import sys
 import time
 import tty
 
-# the Pixel 7 Pro's gnss profile, then the Pixel 9a's gnss-slsi
+# the Pixel 7 Pro's gnss profile, the Pixel 9a's gnss-slsi, then
+# omamobile-gnss-qmi (a Qualcomm modem's receiver)
 FIFOS = ("/var/lib/omamobile-vendor/gnss/data/vendor/gps/nmea_out",
-         "/var/lib/omamobile-vendor/gnss-slsi/data/vendor/gps/nmea_out")
+         "/var/lib/omamobile-vendor/gnss-slsi/data/vendor/gps/nmea_out",
+         "/run/omamobile-gnss/nmea_out")
 FIFO = FIFOS[0]
 RUN = "/run/omamobile-gnss"
 MAX_LINE = 1024

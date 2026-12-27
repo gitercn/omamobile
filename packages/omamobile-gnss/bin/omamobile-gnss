@@ -33,6 +33,11 @@ ROOT=/usr/lib/omamobile-vendor/gnss/root
 # the Pixel 9a's image (gnss-slsi): no Broadcom orbit predictions there
 [[ ! -d $ROOT && -d /usr/lib/omamobile-vendor/gnss-slsi/root ]] && ROOT=/usr/lib/omamobile-vendor/gnss-slsi/root
 
+# a Qualcomm modem's receiver (omamobile-gnss-qmi): the device package ships
+# the modem's QRTR node instead of vendor files
+QMI_NODE=${OMAMOBILE_GNSS_QMI_NODE:-/usr/share/omamobile/gnss/qmi-node}
+[[ -e $QMI_NODE ]] && ROOT=$QMI_NODE
+
 usage() {
   sed -n '3,17s/^# \{0,1\}//p' "$0" >&2
   exit 2
@@ -56,8 +61,17 @@ state() { systemctl "$1" "$2" 2>/dev/null || true; }
 # On the Pixel 9a and 10a (gnss-slsi) the receiver is a core in the modem,
 # with no rail of its own: "modem" when its runtime (gnssd in the modem's
 # chroot) is up, which needs the CP online.
+# With omamobile-gnss-qmi it is the modem itself, up when it has a QMI port.
+modem_up() { compgen -G "${OMAMOBILE_WWAN:-/sys/class/wwan}/wwan*qmi*" >/dev/null; }
+installed() {
+  if [[ $ROOT == "$QMI_NODE" ]]; then modem_up; else [[ -d $ROOT ]]; fi
+}
 powered() {
   local r
+  if [[ $ROOT == "$QMI_NODE" ]]; then
+    modem_up && echo modem || echo no
+    return
+  fi
   if [[ $ROOT == */gnss-slsi/root ]]; then
     pgrep -x gnssd >/dev/null 2>&1 && echo modem || echo no
     return
@@ -94,7 +108,7 @@ status() {
   lto=$(lto_age)
   if [[ ${1:-} == --json ]]; then
     printf '{"location":"%s","running":"%s","forced":"%s","powered":"%s","agent":"%s","lto_age_hours":"%s","installed":%s}\n' \
-      "$location" "$running" "$forced" "$powered" "$agent" "$lto" "$([[ -d $ROOT ]] && echo true || echo false)"
+      "$location" "$running" "$forced" "$powered" "$agent" "$lto" "$(installed && echo true || echo false)"
   else
     echo "location: $location"
     echo "receiver running: $running$([[ $forced == yes ]] && echo " (forced)")"
@@ -104,6 +118,10 @@ status() {
       none|unknown) echo "orbit predictions (LTO): $lto" ;;
       *) echo "orbit predictions (LTO): ${lto} h old" ;;
     esac
+    if [[ $ROOT == "$QMI_NODE" ]]; then
+      installed || echo "modem: not running"
+      return
+    fi
     [[ -d $ROOT ]] || echo "vendor files: missing ($ROOT; tools/extract-vendor-chroot -p gnss, or -p gnss-slsi -d tegu or -d stallion)"
   fi
 }

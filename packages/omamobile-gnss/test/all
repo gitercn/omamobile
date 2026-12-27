@@ -12,6 +12,7 @@ done
 python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' lib/omamobile-gnss-nmea || fail "python: omamobile-gnss-nmea"
 python3 test/nmea.py || fail "the bridge and its clients (test/nmea.py)"
 echo "ok - the bridge notices that its last client left, also when the engine is silent"
+python3 test/qmi.py || fail "the Qualcomm modem source (test/qmi.py)"
 bash test/hosts.sh || fail "vendor chroot host lookups"
 bash test/install-hook.sh || fail "the upgrade hook and the Location switch"
 # The Pixel 9a's path: gnss-slsi from the start script, its FIFO in the bridge and the units.
@@ -103,6 +104,20 @@ grep -c 'gnss-slsi' "$tmp/log" >/dev/null && fail "7 Pro branch: must not touch 
 [[ ! -e "$tmp/var/lib/omamobile/gnss-bringup-started" ]] || fail "7 Pro branch: no SPI5 node here, so no marker"
 rm -rf "$tmp"
 echo "ok - the 9a's marker survives failed stops and clears only after a clean stop"
+# A receiver in a Qualcomm modem: the node file picks omamobile-gnss-qmi, with no
+# chroot and no hang marker, and the tile shows it only while the modem is up.
+q=$(mktemp -d); mkdir -p "$q/wwan/wwan0qmi0" "$q/off"; echo 3 > "$q/node"
+printf '#!/bin/sh\necho qmi source\n' > "$q/source"; chmod +x "$q/source"
+qmi() { OMAMOBILE_GNSS_QMI_NODE="$q/node" OMAMOBILE_GNSS_QMI="$q/source" bash lib/omamobile-gnss-start "$@"; }
+[[ $(qmi) == "qmi source" ]] || fail "modem branch: the start script runs omamobile-gnss-qmi"
+[[ -z $(qmi --stop) && -z $(qmi --stopped) ]] || fail "modem branch: nothing to do for a stop"
+tile() { OMAMOBILE_GNSS_QMI_NODE="$q/node" OMAMOBILE_WWAN="$1" bash bin/omamobile-gnss status --json; }
+[[ $(tile "$q/wwan") == *'"powered":"modem"'*'"installed":true}' ]] || fail "modem branch: installed with the modem up"
+[[ $(tile "$q/off") == *'"powered":"no"'*'"installed":false}' ]] || fail "modem branch: not installed with the modem down"
+rm -rf "$q"
+grep -c '/run/omamobile-gnss/nmea_out' lib/omamobile-gnss-nmea vendor/systemd/system/omamobile-gnss-nmea.service lib/omamobile-gnss-qmi | grep -c ':0' >/dev/null && fail "the modem source, the bridge and its unit name one FIFO"
+grep -qx 'ConditionPathExists=|/usr/share/omamobile/gnss/qmi-node' vendor/systemd/system/omamobile-gnss.service || fail "the service runs with a modem's node file"
+echo "ok - a Qualcomm modem's receiver starts without a chroot or a marker"
 grep -c 'OMAMOBILE_GNSS_NMEA_OUT=fifo' lib/omamobile-gnss-start >/dev/null || fail "the 9a's NMEA goes to the FIFO"
 grep -c 'gnss-slsi/data/vendor/gps/nmea_out' lib/omamobile-gnss-nmea >/dev/null || fail "the bridge reads the 9a's FIFO"
 grep -c '^ConditionPathExists=|/usr/lib/omamobile-vendor/gnss-slsi/root$' vendor/systemd/system/omamobile-gnss.service >/dev/null || fail "the service runs with the 9a's image"

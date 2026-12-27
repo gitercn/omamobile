@@ -20,11 +20,20 @@ say() { printf 'omamobile-gnss: %s\n' "$*" >&2; }
 # Kepler core) run the gnss-slsi profile, the Pixel 7 Pro gnss
 # OMAMOBILE_DT lets the tests run both branches on any machine (as
 # omamobile-setup-user does).
+# A phone with its receiver in a Qualcomm modem: the device package ships the
+# modem's QRTR node here, and omamobile-gnss-qmi is the whole stack.
+QMI_NODE=${OMAMOBILE_GNSS_QMI_NODE:-/usr/share/omamobile/gnss/qmi-node}
 tegu() { tr -d '\0' < "${OMAMOBILE_DT:-/proc/device-tree}/compatible" 2>/dev/null | grep -cE 'google,zumapro-(tegu|stallion)' >/dev/null; }
 own_session() {
   [[ ${INVOCATION_ID:-} =~ ^[0-9a-f]{32}$ && -f $SESSION && ! -L $SESSION ]] &&
     [[ $(cat "$SESSION") == "$INVOCATION_ID" ]]
 }
+# No vendor files, kernel driver or hang marker: systemd's SIGTERM ends the
+# session, so --stop and --stopped have nothing to do.
+if [[ -e $QMI_NODE ]]; then
+  case ${1:-} in --stop|--stopped) exit 0 ;; esac
+  exec "${OMAMOBILE_GNSS_QMI:-/usr/lib/omamobile-vendor/omamobile-gnss-qmi}"
+fi
 if [[ ${1:-} == --stopped ]]; then
   # ExecStopPost runs after systemd has stopped the service processes. A
   # failed start, crash, or timed-out stop must leave the persistent marker.
