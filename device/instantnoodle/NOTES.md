@@ -162,8 +162,9 @@ make ARCH=arm64 LLVM=1 O=$KERNEL_OUT olddefconfig
 make ARCH=arm64 LLVM=1 O=$KERNEL_OUT LOCALVERSION= -j"$(nproc)" Image.gz dtbs modules
 ```
 
-The modem needs seven more commits, on that repository's branch
-`instantnoodle-modem` (`081feff7ec32`), not in the tag: five by Santiago
+The modem needs ten more commits, on that repository's branch
+`instantnoodle-modem`, not in the tag: seven to run it (up to `081feff7ec32`)
+and three to let it sleep (up to `1fbbf6def2be`). The seven are five by Santiago
 Villavicencio from the Galaxy S20 FE's kernel (`bus: mhi`, `net: wwan`,
 `net: qrtr`), brought to 6.19, one that gives the OnePlus 8 the same modem
 settings, and the device tree. That one takes the modem's interrupts through
@@ -296,12 +297,35 @@ the default route, all 15 partitions stay read-only.
   `transaction_complete()` in `mm-netlink.c` reads a transaction after freeing
   it. ModemManager's main branch has the fix (`9317cbc4702c`), its 1.24 branch
   not yet; Arch's `PKGBUILD` with that commit cherry-picked builds here.
-- **It costs 130 to 210 mA** with the screen off, mobile data on or off, which
-  about halves the standby time ("Known gaps", "Idle power"). The driver entry
-  it shares with the S20 FE keeps it from sleeping at all: no ASPM, no M2, no
-  M3, and the event rings read every 50 ms. Leaving out the reads and allowing
-  L1 changed nothing (2026-12-27): the link never left L0 and the modem never
-  asked for M2 while its wake doorbell stayed set.
+- **Sleep.** With the first seven commits the modem costs 130 to 210 mA with
+  the screen off, mobile data on or off: the driver entry it shares with the
+  S20 FE keeps it from sleeping at all. The other three let it sleep (M3) two
+  seconds after its last message and turn the PCIe link off with it, as the
+  vendor's kernel does. Either side ends that: the phone by using the modem, the
+  modem by pulling WAKE# (GPIO 87). From D3hot, with the link left on, the
+  modem's PME never reached the phone, and after two minutes the modem gave up
+  its link until the next restart, so the driver entry and the link's part
+  belong together.
+
+  Tried on 2026-12-27 with a kernel started from RAM: 100 wake-ups by the phone
+  in a row, the slowest answer after 0.34 s; a network scan whose results the
+  modem delivered by waking the phone; mobile data with 14 of 14 packets
+  answered, the first after a sleep 0.2 s later than the others. After a start
+  the modem needs about 90 s before it sleeps for the first time.
+
+  Medians over 18 s with the fuel gauge, screen off, mobile data off, USB
+  connected but not feeding the phone (so not comparable with the figures in
+  "Known gaps"): 458 to 471 mA before, 431 to 439 mA with the link's CX corner
+  as in the vendor's device tree, 362 to 377 mA asleep. With mobile data
+  connected and idle the modem slept for 57 % of four minutes, 363 mA asleep and
+  425 mA awake, 387 mA on average.
+
+  Unplugged, on Wi-Fi, mobile data connected and idle: 370 mA on average over a
+  minute, 338 mA asleep and 385 mA awake, against 504 to 524 mA before (mobile
+  data off) and 246 mA without the modem. The rest is not the link's. No packet
+  crossed the data interface in 48 s, but the modem reported its transmitter in
+  traffic all the time and woke the phone four times, so it is probably the
+  radio itself [I].
 
 Not tried: suspend with the modem running, calls.
 
