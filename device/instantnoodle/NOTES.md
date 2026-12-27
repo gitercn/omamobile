@@ -44,6 +44,8 @@ If a start fails, in this order:
 
 | Date | What | Checked on |
 | --- | --- | --- |
+| 2026-12-27 | the modem's switch and units of device package 0.1.10 ("Modem" below) | the computer only: package tests and an install in a container |
+| 2026-12-27 | the modem, by hand, under a kernel started from RAM: firmware loaded in 4 s, a SIM put in while running, 5G and LTE, mobile data (IPv4 and IPv6 through ModemManager and NetworkManager), a text sent and two received, positions from GNSS with 3 to 4 m accuracy by a window, 47 minutes without an error, and the radio's partitions read-only throughout | the phone |
 | 2026-12-27 | Volume Up and Power held in the running system restart the phone: the journal ends without any shutdown message, and the next start is normal, from slot B with no failed units. The partition table's slot flags are still those below | the phone, by the owner |
 | 2026-12-27 | a second start from slot B: the slot flags are as after the first (below, "Slot flags"). A fresh read-only backup of 18 partitions (the modem's, `persist` and other calibration), checked against checksums taken on the phone | the phone |
 | 2026-12-26 | started from slot B, with device package 0.1.8 and the kernel below: Wi-Fi, speakers, microphones and the DSPs up, no failed units; `tools/phone-smoke` passes every required check | the phone |
@@ -160,6 +162,14 @@ make ARCH=arm64 LLVM=1 O=$KERNEL_OUT olddefconfig
 make ARCH=arm64 LLVM=1 O=$KERNEL_OUT LOCALVERSION= -j"$(nproc)" Image.gz dtbs modules
 ```
 
+The modem needs seven more commits, on that repository's branch
+`instantnoodle-modem` (`081feff7ec32`), not in the tag: five by Santiago
+Villavicencio from the Galaxy S20 FE's kernel (`bus: mhi`, `net: wwan`,
+`net: qrtr`), brought to 6.19, one that gives the OnePlus 8 the same modem
+settings, and the device tree. That one takes the modem's interrupts through
+the GICv3's message frame at `0x17a10000`, described by address (`mbi-alias`)
+and never read: on the S20 FE a read there switched the phone off.
+
 `LOCALVERSION=` keeps the `+` of an untagged tree out of the release name.
 
 - `msm`, the panel, UFS and the USB gadget are built in: the initramfs needs
@@ -209,6 +219,92 @@ Reading them from the phone's own partitions at boot, as the OnePlus 8T's
 port does ([#1138](https://github.com/omamobile/omamobile/pull/1138)), is
 open: on this phone `super` no longer holds the stock `vendor`.
 
+The modem's files are the exception: the phone copies them out of its own
+`modem` partition itself (below).
+
+## Modem
+
+An external SDX55M on PCIe, the Galaxy S20 FE's ([its
+plan](../r8q/MODEM-PLAN.md)), with no flash of its own: the phone sends it
+its firmware and serves its files each time it starts. The device package has
+all of it, off. It stays off until the owner turns it on:
+
+1. Take the read-only radio backup first (`tools/nv-backup`;
+   CONTRIBUTING.md §3.3), and a fresh one after any start of stock Android.
+2. Start a kernel with the modem's commits ("Where the kernel comes from").
+3. Install `rmtfs`, `tqftpserv` and `qrtr` (`tools/build-packages`, by name),
+   `mtools`, `libqmi` and `modemmanager`.
+4. `sudo omamobile-instantnoodle-modem on`. The first time it copies the
+   firmware (about 105 MB) out of the modem partition of the slot the phone
+   runs from, with mtools and without mounting it.
+
+`omamobile-instantnoodle-modem status` says what is there and what runs.
+`off` keeps the modem off from the next boot on; it doesn't stop a running
+one, since the driver is loaded once per boot.
+
+What keeps it safe:
+
+- **The radio's partitions are never written.** A start is refused unless
+  each one is there and read-only in the kernel. `rmtfs` runs with `-r` only.
+  What the modem wants written back goes to `/run/omamobile-modem-efs`, for
+  root only, and is gone after a reboot. Those files hold the IMEI: never
+  share them.
+- **A start that hangs the phone happens once.** A marker is on disk from
+  before the driver loads until the modem has run for a minute. A boot that
+  finds it leaves the modem alone, until `retry`.
+- **Nothing loads by itself:** `mhi_pci_generic` is blacklisted and no unit is
+  enabled.
+
+| Unit | What it does |
+| --- | --- |
+| `omamobile-instantnoodle-modem` | the checks, `rmtfs`' links, then everything below in order |
+| `omamobile-instantnoodle-modem-firmware` | the firmware over Sahara, and again if the modem restarts; a crash's memory to `/run/omamobile-modem-crash` |
+| `omamobile-instantnoodle-modem-efs` | what the modem writes back, to RAM |
+| `omamobile-instantnoodle-modem-wda` | QMAPv5 on the data path, which ModemManager 1.24 doesn't set on PCIe |
+
+- The modem comes up with its radio off (`shutting-down`); ModemManager
+  switches it on. Without that, GNSS sees no satellites either.
+- After a cold start the modem finds the SIM but doesn't select its USIM
+  application, and ModemManager then says `sim-missing` until it is restarted.
+  `sdx55-sim` selects it first, as the OnePlus 13's port does. After putting a
+  SIM in while the phone runs: `sudo systemctl restart ModemManager`.
+- The modem asks `rmtfs` for `oem_stanvbk` and `oem_dycnvbk`; here the partitions are
+  `mdm_oem_stanvbk` and `mdm_oem_dycnvbk`.
+- The S20 FE's device tree drives the PMIC's GPIO 7 low for the modem. Here
+  that pin is the volume-down key, so this one doesn't.
+- Mobile data needs a connection with the operator's settings:
+  `nmcli connection add type gsm ifname '*' gsm.auto-config yes`.
+  Until one is up, the status bar crosses the signal out: mobile data is off.
+  Quick settings' Mobile data button works from omamobile-shell 0.2.190 (it
+  makes the connection itself the first time); before that it says "No modem".
+- Positions are not in this package. The receiver answers over QRTR (node 3)
+  and gave positions here with a reader of our own;
+  [#933](https://github.com/omamobile/omamobile/pull/933) teaches
+  `omamobile-gnss` the same, and has not been tried on this phone.
+
+Tried on the phone (2026-12-27, this kernel started from RAM, a SIM in at
+power-on): the modem is up 4 s after the unit starts and registers on 5G about
+40 s into the boot, mobile data connects by itself with Wi-Fi keeping
+the default route, all 15 partitions stay read-only.
+
+- About 90 s into that boot the modem read every operator's configuration over
+  TFTP and switched to the SIM's, which dropped mobile data for a few seconds.
+  It keeps nothing of what it chose (what it writes stays in RAM), so expect
+  that at every boot [I].
+- ModemManager 1.24.2 crashed in that moment, and in 2 of 4 later switches of
+  mobile data; systemd starts it again and the modem is back 8 s later.
+  `transaction_complete()` in `mm-netlink.c` reads a transaction after freeing
+  it. ModemManager's main branch has the fix (`9317cbc4702c`), its 1.24 branch
+  not yet; Arch's `PKGBUILD` with that commit cherry-picked builds here.
+- **It costs 130 to 210 mA** with the screen off, mobile data on or off, which
+  about halves the standby time ("Known gaps", "Idle power"). The driver entry
+  it shares with the S20 FE keeps it from sleeping at all: no ASPM, no M2, no
+  M3, and the event rings read every 50 ms. Leaving out the reads and allowing
+  L1 changed nothing (2026-12-27): the link never left L0 and the modem never
+  asked for M2 while its wake doorbell stayed set.
+
+Not tried: suspend with the modem running, calls.
+
 ## USB-C monitor
 
 The picture is 4K at 30 Hz (two lanes). Two kernel faults were in the way of
@@ -257,9 +353,10 @@ speakers, so the device package ranks it above them.
   David Heidelberg's (v9, 2026-06-17) and Anusha Arun Nandi's on top of it
   (2026-07-17), with SM8250 tables and tested on SM8250. It then needs a
   sensor driver, libcamera entries and the focus motor.
-- **Positioning**: the GNSS receiver is in the external modem (SDX55M), so
-  the Location tile says "No GNSS" until the modem runs. The Galaxy S20 FE
-  has the same modem working ([its plan](../r8q/MODEM-PLAN.md)).
+- **Positioning**: the GNSS receiver is in the modem, and `omamobile-gnss`
+  can't read it before
+  [#933](https://github.com/omamobile/omamobile/pull/933), so the Location
+  tile says "No GNSS".
 - **Proximity** (STK3310) and the compass (MMC5603) have kernel readings
   that nothing serves; the proximity threshold is not checked.
 - **Shell animations** stutter: quickshell's main thread stays on the little
@@ -268,8 +365,8 @@ speakers, so the device package ranks it above them.
   settings) and 25-28 to 8 ms (recents). Not in the device package yet; its
   power cost is not measured.
 - **Fingerprint reader**: no driver.
-- **Modem**: no calls, texts or mobile data; the external SDX55M is not
-  started.
+- **Modem**: off unless its owner turns it on, and not with the released
+  kernel ("Modem"). No calls yet.
 - **Charging**: OnePlus's own fast charging (Warp) is not implemented. USB PD
   chargers and ordinary ones work.
 - **Clock**: the PMIC's clock starts at 1970 and can't be set, so the time

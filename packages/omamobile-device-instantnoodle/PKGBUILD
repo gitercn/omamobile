@@ -15,6 +15,13 @@ license=(MIT)
 depends=(bash systemd omamobile-keyring alsa-ucm-conf linux-firmware-qcom
          linux-firmware-atheros vulkan-freedreno bluez-utils util-linux
          networkmanager 'omamobile-sensors>=0.2.3' python-gobject)
+# The modem is off until its owner runs omamobile-instantnoodle-modem on,
+# which names what is missing
+optdepends=('rmtfs: the modem (its file system, served read-only)'
+            'tqftpserv: the modem (its configuration files)'
+            'mtools: the modem (its firmware out of the phone)'
+            'libqmi: the modem (the data format)'
+            'modemmanager: the modem (SIM, texts, mobile data)')
 # One device package per phone
 provides=(omamobile-device)
 conflicts=(omamobile-device)
@@ -86,6 +93,23 @@ package() {
   ln -s ../../OnePlus/instantnoodle/instantnoodle.conf "$ucm/conf.d/sm8250/OnePlus8.conf"
   install -Dm644 "$startdir/wireplumber/51-omamobile-instantnoodle.conf" \
     "$pkgdir/usr/share/wireplumber/wireplumber.conf.d/51-omamobile-instantnoodle.conf"
+
+  # The modem: nothing here is enabled, and its driver doesn't load by itself
+  local modem=omamobile-instantnoodle-modem unit
+  install -Dm755 "$startdir/bin/omamobile-instantnoodle-modem" "$pkgdir/usr/bin/$modem"
+  for unit in "$modem" "$modem-firmware" "$modem-efs" "$modem-wda"; do
+    install -Dm644 "$startdir/systemd/$unit.service" "$lib/systemd/system/$unit.service"
+  done
+  install -Dm755 "$startdir/modem/sdx55-sahara" "$lib/omamobile/instantnoodle/sdx55-sahara"
+  install -Dm644 "$startdir/modem/sdx55-memdump.py" "$lib/omamobile/instantnoodle/sdx55-memdump.py"
+  install -Dm755 "$startdir/modem/sdx55-wda" "$lib/omamobile/instantnoodle/sdx55-wda"
+  install -Dm755 "$startdir/modem/sdx55-sim" "$lib/omamobile/instantnoodle/sdx55-sim"
+  install -Dm644 "$startdir/udev/77-instantnoodle-modem.rules" "$lib/udev/rules.d/77-instantnoodle-modem.rules"
+  install -Dm644 "$startdir/conf/instantnoodle-modem-modprobe.conf" "$lib/modprobe.d/instantnoodle-modem.conf"
+  install -Dm644 "$startdir/conf/10-instantnoodle-modem-tqftpserv.conf" \
+    "$lib/systemd/system/tqftpserv.service.d/10-instantnoodle.conf"
+  install -Dm644 "$startdir/conf/10-instantnoodle-modem-modemmanager.conf" \
+    "$lib/systemd/system/ModemManager.service.d/10-instantnoodle.conf"
 
   # The status bar clear of the top-left camera hole
   install -Dm644 "$startdir/shell/bar-cutout.json" "$pkgdir/usr/share/omamobile/shell/bar-cutout.json"
