@@ -111,6 +111,8 @@ echo "ok - suspend off"
 
 python3 -c 'import json,sys; v=json.load(open("shell/bar-cutout.json")); sys.exit(not v["left"] > 0)' || fail "bar cutout"
 
+test/modem
+
 # Every file the PKGBUILD installs is here
 while read -r f; do [[ -e $f ]] || fail "PKGBUILD installs $f, which is missing"; done \
   < <(grep -oE '\$startdir/[A-Za-z0-9@._/-]+' PKGBUILD | sed 's|^\$startdir/||' | sort -u)

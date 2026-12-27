@@ -18,11 +18,14 @@ The port's notes: [device/instantnoodle/NOTES.md](../../device/instantnoodle/NOT
 | `conf/10-instantnoodle-power-key.conf` | `/usr/lib/systemd/logind.conf.d/` | The power button is Omarchy's |
 | `conf/10-instantnoodle-no-suspend.conf` | `/usr/lib/systemd/sleep.conf.d/` | No suspend until a wake has been tested |
 | `ucm2/`, `wireplumber/` | `/usr/share/alsa/ucm2/`, `/usr/share/wireplumber/` | Speakers and microphones |
+| `bin/omamobile-instantnoodle-modem`, `systemd/omamobile-instantnoodle-modem*.service`, `modem/` | `/usr/bin/`, `/usr/lib/systemd/system/`, `/usr/lib/omamobile/instantnoodle/` | The external modem, **off until its owner turns it on**: `omamobile-instantnoodle-modem setup`, `on`, `off`, `retry`, `status` ([the notes' "Modem"](../../device/instantnoodle/NOTES.md#modem)). `modem/` is the Galaxy S20 FE's firmware loader, crash reader and data-format helper under this phone's paths (`test/modem` compares them), and `sdx55-sim`, which selects the SIM's application before ModemManager starts |
+| `conf/instantnoodle-modem-modprobe.conf`, `udev/77-instantnoodle-modem.rules`, `conf/10-instantnoodle-modem-*.conf` | `/usr/lib/modprobe.d/`, `/usr/lib/udev/rules.d/`, drop-ins of `tqftpserv` and `ModemManager` | The modem's driver doesn't load by itself; ModemManager leaves the firmware ports alone and uses the multiplexed data path |
+| `conf/gnss-qmi-node`, `conf/95-omamobile-instantnoodle-geoclue.conf` | `/usr/share/omamobile/gnss/qmi-node`, `/etc/geoclue/conf.d/` | `omamobile-gnss` takes positions from the modem's receiver; GeoClue asks no external service about nearby Wi-Fi networks and cells |
 | `shell/bar-cutout.json` | `/usr/share/omamobile/shell/` | The status bar clear of the camera hole |
 | `reboot`, `reboot-to.c` | `/usr/local/bin/` | `reboot bootloader` lands in fastboot |
 
-No service here writes to the phone's Android partitions, and none starts
-hardware beyond what the kernel does. The phone's own firmware is not in
+No service here writes to the phone's Android partitions, and only the
+modem's, which are off, start hardware beyond what the kernel does. The phone's own firmware is not in
 the package (the notes' "Firmware").
 
-`test/all` needs no phone.
+`test/all` and `test/modem`, which it runs, need no phone.
