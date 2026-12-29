@@ -7,8 +7,9 @@ stay off the repository.
 
 ## Read this first: there is no stock system to go back to
 
-**This phone has no stock Android on either slot.** Slot A holds the same
-boot image as slot B, not stock, and `super` no longer holds stock's system.
+**This phone has no stock Android on either slot.** Slot A holds this
+port's previous boot image, not stock, and `super` no longer holds stock's
+system.
 A start that fails can't fall back to Android. The maintainer allowed the
 port on that basis ([2026-12-27][ruling]), and the phone stays out of the
 installer and the install tools: `BOOT_METHOD=android-v0` makes
@@ -28,8 +29,9 @@ If a start fails, in this order:
 2. **Start a known good boot image from RAM**, `fastboot boot boot.img`. It
    writes nothing. If that one starts, the boot image was at fault: flash the
    good one to `boot_b`.
-3. **Slot A**, `fastboot --set-active=a`: the same boot image and the same
-   root on `userdata`, so it only helps when `boot_b` or `dtbo_b` is damaged.
+3. **Slot A**, `fastboot --set-active=a`: the previous boot image and the same
+   root on `userdata`, so it helps when `boot_b` or `dtbo_b` is damaged, not
+   when the root is.
    It rewrites the partition table's slot flags.
 4. **A broken root**: flash the root image to `userdata` again. Everything on
    it is lost.
@@ -44,6 +46,9 @@ If a start fails, in this order:
 
 | Date | What | Checked on |
 | --- | --- | --- |
+| 2026-12-29 | `boot_b` flashed with the kernel below, checked from RAM first, its initramfs with [#1369](https://github.com/omamobile/omamobile/pull/1369)'s way to find `userdata`. A normal start from slot B: Wi-Fi, the modem through 0.1.10's units, 5G and mobile data up, no failed units; `tools/phone-smoke` passes every required check | the phone |
+| 2026-12-29 | under test builds of that kernel, started from RAM: VoLTE calls in and out with both sides heard (by hand, "Known gaps"); suspend with the modem up, and a call, a text and the power key that end it ("Modem", Suspend) | the phone |
+| 2026-12-29 | device packages 0.1.11 (the speakers' filter) and 0.1.12 (ModemManager's suspend mode as a setting of the package; tried by hand) | the computer only: package tests |
 | 2026-12-27 | the modem's switch and units of device package 0.1.10 ("Modem" below) | the computer only: package tests and an install in a container |
 | 2026-12-27 | the modem, by hand, under a kernel started from RAM: firmware loaded in 4 s, a SIM put in while running, 5G and LTE, mobile data (IPv4 and IPv6 through ModemManager and NetworkManager), a text sent and two received, positions from GNSS with 3 to 4 m accuracy by a window, 47 minutes without an error, and the radio's partitions read-only throughout | the phone |
 | 2026-12-27 | Volume Up and Power held in the running system restart the phone: the journal ends without any shutdown message, and the next start is normal, from slot B with no failed units. The partition table's slot flags are still those below | the phone, by the owner |
@@ -76,7 +81,7 @@ were from slot A. It is put on the phone by hand with `fastboot`:
 | `userdata` | `fastboot flash userdata` (sparse image) | the root image; whatever was there is lost |
 | `boot_b` | `fastboot flash boot_b` | the boot image |
 | `dtbo_b` | `fastboot flash dtbo_b` | an empty DT table. The stock one is applied onto any DTB ABL starts and breaks a mainline one |
-| `boot_a` | `fastboot flash boot_a`, after a RAM start (`fastboot boot`) | the same boot image: the fallback, not stock |
+| `boot_a` | `fastboot flash boot_a`, after a RAM start (`fastboot boot`) | the previous boot image, with kernel `omamobile-v1-20261226`: the fallback, not stock |
 | `dtbo_a` | no; written before this port | an empty DT table |
 | `storsec_b`, `reserve2`, `reserve3`, `reserve4` | once, in EDL mode | this phone's own backup of them. An earlier flash of stock firmware, outside this port, had overwritten them |
 
@@ -110,8 +115,10 @@ same. So with neither slot marked, starts are not limited, and the phone
 never changes slots by itself. **Marking slot A successful would make slot B
 count down from 7.** Nothing in this port marks a slot.
 
-There is no `SLOT_B_MARK`: that needs a §3.1 entry first. Nothing more is
-flashed or switched until the maintainer has looked at the flags.
+There is no `SLOT_B_MARK`: that needs a §3.1 entry first. The maintainer
+asked on 2026-12-27 not to flash or switch anything more until the flags have
+been looked at. On 2026-12-29 the owner decided to flash `boot_b` once more
+before that. No slot was switched and no flag was set.
 
 **Written in EDL mode (9008)**, from the logs and notes, after the complete backup of
 2026-12-16 and 17. Only the last one belongs to this port:
@@ -228,7 +235,7 @@ all of it, off. It stays off until the owner turns it on:
 
 1. Take the read-only radio backup first (`tools/nv-backup`;
    CONTRIBUTING.md §3.3), and a fresh one after any start of stock Android.
-2. Start a kernel with the modem's commits ("Where the kernel comes from").
+2. Start the kernel above ("Where the kernel comes from"), or a later one.
 3. Install `rmtfs`, `tqftpserv` and `qrtr` (`tools/build-packages`, by name),
    `mtools`, `libqmi` and `modemmanager`.
 4. `sudo omamobile-instantnoodle-modem on`. The first time it copies the
@@ -380,8 +387,8 @@ phone's own microphones, the battery at 4.0 V:
 - **The amplifiers' registers** hold their reset values on both. The vendor
   driver's settings for this revision (`0x0c74`) change nothing but the gain,
   2 dB more. The kernel driver turned the boost converter on with its highest
-  voltage because of variables it didn't initialize; fixed in the port's
-  tree, not in the installed boot image yet.
+  voltage because of variables it didn't initialize; fixed in the kernel
+  above.
 - No gap or click in 8 s of a steady tone.
 
 Stock runs NXP's speaker protection on the DSP, which we don't send. Device
@@ -413,8 +420,9 @@ speakers, so the device package ranks it above them.
 
 ## Known gaps
 
-- **Suspend** is off (`10-instantnoodle-no-suspend.conf`): it works with the
-  test kernel, but not yet with the released packages ("Modem", Suspend).
+- **Suspend** is off (`10-instantnoodle-no-suspend.conf`): it works, but with
+  the modem up only with a patched ModemManager and NetworkManager ("Modem",
+  Suspend).
 - **Idle power**: about 246 mA (0.93 W) with the screen off, on Wi-Fi and
   unplugged, so roughly 11 hours. Device package 0.1.9 took it down from
   296 mA with Wi-Fi power save. Measured on 2026-12-27 with the fuel gauge,
@@ -452,9 +460,9 @@ speakers, so the device package ranks it above them.
   settings) and 25-28 to 8 ms (recents). Not in the device package yet; its
   power cost is not measured.
 - **Fingerprint reader**: no driver.
-- **Modem**: off unless its owner turns it on, and not with the released
-  kernel ("Modem"). No calls yet: the kernel has them, but `81voltd` (VoLTE)
-  and the program that opens the sound path aren't packaged.
+- **Modem**: off unless its owner turns it on ("Modem"). No calls with this
+  package: the kernel has them, but `81voltd` (VoLTE) and the program that
+  opens the sound path aren't packaged.
 - **Charging**: OnePlus's own fast charging (Warp) is not implemented. USB PD
   chargers and ordinary ones work.
 - **Clock**: the PMIC's clock starts at 1970 and can't be set, so the time
