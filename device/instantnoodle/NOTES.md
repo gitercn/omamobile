@@ -327,7 +327,34 @@ the default route, all 15 partitions stay read-only.
   traffic all the time and woke the phone four times, so it is probably the
   radio itself [I].
 
-Not tried: suspend with the modem running, calls.
+- **Suspend.** The way systemd suspends, with the modem up, takes three
+  changes that no release has yet; without them the modem wakes the phone
+  after 3 to 9 s every time:
+  - ModemManager with `--test-quick-suspend-resume`, set in this package. It
+    keeps the modem at suspend and lets it report only calls and texts.
+    1.24.2 aborts there if another program has a bearer
+    (`mm_iface_modem_count_bearers`); its main branch has the fix
+    (`0edcb916ad2b`).
+  - ModemManager's [merge request 1511](https://gitlab.freedesktop.org/mobile-broadband/ModemManager/-/merge_requests/1511),
+    open: no data connection reports during suspend.
+  - NetworkManager 1.58.1 disconnects every bearer of the modem at suspend, also
+    the one 81voltd has for VoLTE, and the modem asks for that one again at
+    once ([work item 2050](https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/work_items/2050)).
+
+  Tried on 2026-12-29 with all three and a kernel started from RAM, mobile
+  data and VoLTE connected: of six suspends of 60 and 240 s through
+  `systemctl suspend`, four lasted until the alarm, one of them the whole
+  240 s. The modem ended the other two after 4 and 51 s to write its settings
+  to the phone (Sahara, MHI channel 11), one of them right after ModemManager
+  had been restarted. In its first two minutes the modem reads and writes
+  files all the time, so a suspend then ends after seconds. Mobile data is
+  back 1 s after a wake, Wi-Fi on 5 GHz 2 s after it.
+
+  Open: on 2.4 GHz Wi-Fi sometimes doesn't come back. The phone associates,
+  but the access point's key handshake never arrives, and that stays so until
+  another restart; NetworkManager then takes the 5 GHz network.
+
+Not tried: a call or a text that wakes the phone, the power used in suspend.
 
 ## Speakers
 
@@ -378,8 +405,8 @@ speakers, so the device package ranks it above them.
 
 ## Known gaps
 
-- **Suspend** is off (`10-instantnoodle-no-suspend.conf`) until a wake from
-  s2idle has been tested.
+- **Suspend** is off (`10-instantnoodle-no-suspend.conf`): it works with the
+  test kernel, but not yet with the released packages ("Modem", Suspend).
 - **Idle power**: about 246 mA (0.93 W) with the screen off, on Wi-Fi and
   unplugged, so roughly 11 hours. Device package 0.1.9 took it down from
   296 mA with Wi-Fi power save. Measured on 2026-12-27 with the fuel gauge,
