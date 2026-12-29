@@ -135,41 +135,37 @@ is in `super`, which this port doesn't touch.
 
 Linus's tree and linux-omamobile have no OnePlus 8. The kernel is Linux
 6.19 with the phone's device tree and drivers, from
-[`gitercn/mainline-instantnoodle`, tag `omamobile-v1-20261226`][kernel]
-at commit `973d5b02faef`: [`Xo666/mainline-instantnoodle`][base] with the
-charger, DisplayPort and configuration fixes proposed there in
-[Xo666/mainline-instantnoodle#5][pr5], and seven commits on top. Moving the
-board onto linux-omamobile is open work. The base commit brings in several
-drivers at once; where each came from and under which licence has to be
-listed before that.
-
-| Commits on top | What for |
-| --- | --- |
-| the flash LED's name | the torch tile looks for `white:torch` |
-| `drm/display: add hw_params callback function to drm_connector_hdmi_audio_ops` | sound through a USB-C monitor; [on dri-devel][dpaudio], not merged |
-| mainline's `ec35c1969650`, `e1eabb072c75`, `e002e92e88e1`, `018e3bf95e63` and `e6beabd9982c` (`usb: gadget: f_ncm`, `u_ether`) | the USB network's device outlived its parent (below, "USB-C monitor") |
+[`gitercn/mainline-instantnoodle`, tag `omamobile-v2-20261229`][kernel]
+at commit `2311c6e40317`: [`Xo666/mainline-instantnoodle`][base] with
+everything proposed there in [Xo666/mainline-instantnoodle#5][pr5] (charger,
+sound through a USB-C monitor with a patch [from dri-devel][dpaudio], the USB
+network's fixes from mainline, the modem, suspend with it, calls), and one
+commit on top that names the flash LED `white:torch`, which the torch tile
+looks for. Moving the board onto
+linux-omamobile is open work. The base commit brings in several drivers at
+once; where each came from and under which licence has to be listed before
+that.
 
 Its options are that tree's own `op8efi_defconfig` with
 [`kernel.config`](kernel.config) on top, not `defconfig` with
 `omamobile.config`. Built with clang 23.1.7:
 
 ```
-git clone --single-branch -b omamobile-v1-20261226 https://github.com/gitercn/mainline-instantnoodle linux
-cd linux && git rev-parse HEAD   # 973d5b02faef51a8f16f96affe2088f05af43b3f
+git clone --single-branch -b omamobile-v2-20261229 https://github.com/gitercn/mainline-instantnoodle linux
+cd linux && git rev-parse HEAD   # 2311c6e40317ee3fabf193f0d99da025bd77d531
 make ARCH=arm64 LLVM=1 O=$KERNEL_OUT op8efi_defconfig
 scripts/kconfig/merge_config.sh -m -O $KERNEL_OUT $KERNEL_OUT/.config <repo>/device/instantnoodle/kernel.config
 make ARCH=arm64 LLVM=1 O=$KERNEL_OUT olddefconfig
 make ARCH=arm64 LLVM=1 O=$KERNEL_OUT LOCALVERSION= -j"$(nproc)" Image.gz dtbs modules
 ```
 
-The modem needs ten more commits, on that repository's branch
-`instantnoodle-modem`, not in the tag: seven to run it (up to `081feff7ec32`)
-and three to let it sleep (up to `1fbbf6def2be`). The seven are five by Santiago
-Villavicencio from the Galaxy S20 FE's kernel (`bus: mhi`, `net: wwan`,
-`net: qrtr`), brought to 6.19, one that gives the OnePlus 8 the same modem
-settings, and the device tree. That one takes the modem's interrupts through
-the GICv3's message frame at `0x17a10000`, described by address (`mbi-alias`)
-and never read: on the S20 FE a read there switched the phone off.
+The modem's part is seven commits to run it and three to let it sleep. Five
+of the seven are by Santiago Villavicencio from the Galaxy S20 FE's kernel
+(`bus: mhi`, `net: wwan`, `net: qrtr`), brought to 6.19, one gives the
+OnePlus 8 the same modem settings, and one is the device tree. That one takes
+the modem's interrupts through the GICv3's message frame at `0x17a10000`,
+described by address (`mbi-alias`) and never read: on the S20 FE a read there
+switched the phone off.
 
 `LOCALVERSION=` keeps the `+` of an untagged tree out of the release name.
 
@@ -178,7 +174,7 @@ and never read: on the S20 FE a read there switched the phone off.
 - The remote processors' loaders are modules. Built in, they probe before
   the root is there, find no firmware and stay offline.
 
-[kernel]: https://github.com/gitercn/mainline-instantnoodle/tree/omamobile-v1-20261226
+[kernel]: https://github.com/gitercn/mainline-instantnoodle/tree/omamobile-v2-20261229
 [base]: https://github.com/Xo666/mainline-instantnoodle
 [pr5]: https://github.com/Xo666/mainline-instantnoodle/pull/5
 [dpaudio]: https://lkml.iu.edu/2510.0/03021.html
@@ -455,7 +451,8 @@ speakers, so the device package ranks it above them.
   power cost is not measured.
 - **Fingerprint reader**: no driver.
 - **Modem**: off unless its owner turns it on, and not with the released
-  kernel ("Modem"). No calls yet.
+  kernel ("Modem"). No calls yet: the kernel has them, but `81voltd` (VoLTE)
+  and the program that opens the sound path aren't packaged.
 - **Charging**: OnePlus's own fast charging (Warp) is not implemented. USB PD
   chargers and ordinary ones work.
 - **Clock**: the PMIC's clock starts at 1970 and can't be set, so the time
