@@ -86,6 +86,7 @@ LATE=1 sim detected 1 && grep -q 'is selected$' "$t/out" || fail "a late answer 
 sim detected 1 "$t/none" && [[ ! -s $t/uim/log && ! -s $t/out ]] || fail "without a modem it asks nothing"
 c=conf/10-instantnoodle-modem-modemmanager.conf
 [[ $(grep -n 'sdx55-sim$' "$c" | cut -d: -f1) -lt $(grep -n '^ExecStart=/' "$c" | cut -d: -f1) ]] || fail "the SIM is selected before ModemManager starts"
+[[ $(grep '^ExecStart=/' "$c") == "ExecStart=/usr/bin/ModemManager --test-multiplex-requested --test-quick-suspend-resume" ]] || fail "ModemManager's options: the data path and a suspend that keeps the modem"
 echo "ok - modem SIM"
 
 # --- The switch ---
