@@ -360,7 +360,9 @@ the default route, all 15 partitions stay read-only.
   5G the modem writes its settings back. With steady reception that was every
   10 to 50 minutes, with weak reception (LTE at -106 dBm) every two minutes.
 
-Not tried: the power used in suspend.
+  Power, 15 minutes on the battery with charging paused and the USB cable in:
+  about 107 mA in suspend, 160 mA awake with the screen off. The SoC's deep
+  states are still missing (`aosd` stays at 0).
 
 ## Speakers
 
