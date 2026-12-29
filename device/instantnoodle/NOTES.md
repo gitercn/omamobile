@@ -354,7 +354,17 @@ the default route, all 15 partitions stay read-only.
   but the access point's key handshake never arrives, and that stays so until
   another restart; NetworkManager then takes the 5 GHz network.
 
-Not tried: a call or a text that wakes the phone, the power used in suspend.
+  A call and a text wake the phone (2026-12-29, 22 more suspends in one
+  start; the modem was busy and refused one of them). Two calls and one text
+  came in suspend, and each was the modem's first message after the wake. The
+  screen was on and the phone rang within a second of a call; a text only
+  shows in the shade, as omamobile does everywhere.
+
+  What else ends a suspend: about 90 s after the phone changes between 4G and
+  5G the modem writes its settings back. With steady reception that was every
+  10 to 50 minutes, with weak reception (LTE at -106 dBm) every two minutes.
+
+Not tried: the power used in suspend.
 
 ## Speakers
 
