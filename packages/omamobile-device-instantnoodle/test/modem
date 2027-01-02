@@ -188,7 +188,7 @@ run start || fail "after a hang the unit fails"; untouched "after a hang"
 run retry || fail "retry"; [[ ! -e $t/ph/var/mark ]] || fail "retry keeps the marker"
 
 ready; ! NO_ANSWER=1 WAIT=1 run start || fail "a silent modem counts as up"
-[[ ! -e $t/ph/var/mark ]] || fail "a silent modem counts as a hang"
+[[ -e $t/ph/var/mark ]] || fail "a silent modem clears the marker"
 ! grep -q ModemManager "$t/log" || fail "ModemManager starts without a modem"
 
 # A shutdown in the first minute (systemd ends every process of the unit)

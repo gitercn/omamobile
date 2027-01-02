@@ -32,7 +32,8 @@ If a start fails, in this order:
 3. **Slot A**, `fastboot --set-active=a`: the previous boot image and the same
    root on `userdata`, so it helps when `boot_b` or `dtbo_b` is damaged, not
    when the root is.
-   It rewrites the partition table's slot flags.
+   It rewrites the partition table's slot flags, so ask the maintainer first,
+   as before any new write to `boot_b`. Step 2 needs no write in the meantime.
 4. **A broken root**: flash the root image to `userdata` again. Everything on
    it is lost.
 5. **Stock Android** comes back only from the full backup of this phone's own
@@ -255,7 +256,8 @@ What keeps it safe:
   share them.
 - **A start that hangs the phone happens once.** A marker is on disk from
   before the driver loads until the modem has run for a minute. A boot that
-  finds it leaves the modem alone, until `retry`.
+  finds it leaves the modem alone, until `retry`. A modem that doesn't answer
+  within a minute leaves the marker too.
 - **Nothing loads by itself:** `mhi_pci_generic` is blacklisted and no unit is
   enabled.
 

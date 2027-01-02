@@ -145,10 +145,8 @@ start() {
     sleep 1
   done
   if ! port_up; then
-    # The phone itself is fine, so nothing has to keep the next boot from trying
-    rm -f "$MARK"
-    sync
-    die "no answer from the modem after $START_WAIT s (journalctl -b -k -u omamobile-instantnoodle-modem-firmware)"
+    # The marker stays, as after a hang: the next boot leaves the modem alone
+    die "no answer from the modem after $START_WAIT s (journalctl -b -k -u omamobile-instantnoodle-modem-firmware); off until omamobile-instantnoodle-modem retry"
   fi
   say "the modem is up"
   systemctl start ModemManager.service || say "ModemManager did not start"
